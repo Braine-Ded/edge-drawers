@@ -1,0 +1,40 @@
+{
+  "id": "edge-drawers",
+  "name": "Edge drawers",
+  "version": "0.1.0",
+  "author": "Braine-Ded \u003c236178851+Braine-Ded@users.noreply.github.com\u003e",
+  "description": "Edge drawers is a Ryoku shell plugin.",
+  "license": "MIT",
+  "official": false,
+  "hosts": [
+    "framePopout"
+  ],
+  "entryPoints": {
+    "main": "service/Main.qml",
+    "content": "content/Widget.qml"
+  },
+  "files": [],
+  "capabilities": {
+    "densities": [
+      "compact"
+    ]
+  },
+  "defaults": {
+    "host": "framePopout",
+    "label": "Edge drawers"
+  },
+  "dependencies": {
+    "commands": []
+  },
+  "metadata": {
+    "settings": [
+      {
+        "key": "showCount",
+        "type": "toggle",
+        "label": "Show the tick count",
+        "group": "Edge drawers",
+        "default": true
+      }
+    ]
+  }
+}

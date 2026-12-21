@@ -40,8 +40,20 @@ QtObject {
     property string mode: Leader.drawer(ctl.drawerId).mode
     property string page: Leader.drawer(ctl.drawerId).page   // list | settings
     property string openScreen: Leader.drawer(ctl.drawerId).openScreen
-    onModeChanged: { Leader.drawer(ctl.drawerId).mode = ctl.mode; if (ctl.mode === "") ctl.commit(); }
-    onPageChanged: { Leader.drawer(ctl.drawerId).page = ctl.page; if (ctl.page !== "settings") ctl.commit(); }
+    // save on closing and on leaving settings, never while being built: the
+    // bindings above settle during construction, before Ryoku sets pluginApi
+    property string _mode: ""
+    property string _page: ""
+    onModeChanged: {
+        const was = ctl._mode; ctl._mode = ctl.mode;
+        Leader.drawer(ctl.drawerId).mode = ctl.mode;
+        if (was !== "" && ctl.mode === "") ctl.commit();
+    }
+    onPageChanged: {
+        const was = ctl._page; ctl._page = ctl.page;
+        Leader.drawer(ctl.drawerId).page = ctl.page;
+        if (was === "settings" && ctl.page !== "settings") ctl.commit();
+    }
     onOpenScreenChanged: Leader.drawer(ctl.drawerId).openScreen = ctl.openScreen
     readonly property bool isOpen: ctl.mode !== ""
 

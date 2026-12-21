@@ -1,0 +1,62 @@
+import QtQuick
+import QtTest
+import "../service"
+import "../service/leader.js" as Leader
+
+// When a drawer's edits are saved. Ryoku rebuilds the service after every
+// plugins.json write and sets pluginApi only after the new instance exists,
+// so a save during construction sees no stored settings and writes each
+// edited drawer's object with only the edited keys in it.
+Item {
+    id: top
+    property int commits: 0
+    QtObject {
+        id: fakeSvc
+        property var cfg: ({ org: { todoOn: true, todoEdge: "right", todoOrder: 1, rightAnchor: "bottom", rightOffset: 0, rightSpacing: 0 }, todo: {} })
+        function commit() { top.commits++; }
+        function closeKeyed() {}
+        function focusedScreenName() { return ""; }
+        function set() {}
+    }
+    Component { id: blank; Item {} }
+    Component {
+        id: host
+        Item {
+            property alias ctl: c
+            DrawerCtl { id: c; svc: fakeSvc; drawerId: "todo"; label: "TODO"; body: blank }
+        }
+    }
+
+    TestCase {
+        name: "DrawerCtl"
+        function init() { top.commits = 0; Leader.state.drawers = {}; }
+
+        function test_building_saves_nothing_data() {
+            return [
+                { tag: "fresh", mode: "", page: "list" },
+                { tag: "rebuilt while open on the list", mode: "pinned", page: "list" },
+                { tag: "rebuilt while open on settings", mode: "key", page: "settings" },
+            ];
+        }
+        function test_building_saves_nothing(data) {
+            Leader.drawer("todo").mode = data.mode;
+            Leader.drawer("todo").page = data.page;
+            const o = host.createObject(top);
+            compare(top.commits, 0, "a new instance must not save before it has its settings");
+            o.destroy();
+        }
+
+        function test_leaving_settings_saves() {
+            const o = host.createObject(top); top.commits = 0;
+            o.ctl.page = "settings"; compare(top.commits, 0);
+            o.ctl.page = "list"; verify(top.commits >= 1);
+            o.destroy();
+        }
+        function test_closing_saves() {
+            const o = host.createObject(top);
+            o.ctl.open("", "pinned"); top.commits = 0;
+            o.ctl.close(); verify(top.commits >= 1);
+            o.destroy();
+        }
+    }
+}

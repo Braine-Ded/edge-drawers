@@ -86,6 +86,9 @@ Item {
         const p = Object.assign({}, svc.pending); p[key] = value; svc.pending = p;
     }
     function commit() {
+        // no settings yet (being built, or torn down): a write now would
+        // replace each edited drawer's object with just the edits
+        if (!svc.pluginApi || Object.keys(svc.stored).length === 0) return;
         const out = Settings.changes(svc.stored, svc.pending);
         if (Object.keys(out).length === 0 || writer.running) return;
         writer.command = ["ryoku-plugins-place", "edge-drawers", "settings", JSON.stringify(out)];

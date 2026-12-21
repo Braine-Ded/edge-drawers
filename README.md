@@ -1,8 +1,16 @@
-# Todo drawer
+# Edge drawers
 
-A slide-out todo list for the Ryoku shell. Hover the bottom of the right screen
-edge to peek, click inside to keep it open, and it slides away when you leave
-(all of that is configurable).
+Slide-out drawers on the edges of the screen for the Ryoku shell. Drawers on
+the same edge share it: each gets its own stretch of the edge, so they never
+overlap and their hover zones never fight. Turn each drawer on or off, and
+choose its edge and order, in **Ryoku Settings > Add-ons > Edge drawers**.
+Everything else is in each drawer's own settings (the gear).
+
+The first drawer is a todo list. Hover the bottom of the right screen edge to
+peek, click inside to keep it open, and it slides away when you leave (all of
+that is configurable).
+
+## Todo drawer
 
 - Type a task and press Enter to add it. Click the circle to tick it.
 - Double-click a task to edit it (empty text deletes it); hover and click the
@@ -21,31 +29,53 @@ edge to peek, click inside to keep it open, and it slides away when you leave
 - If the task file is ever damaged, it is copied to a dated
   `todos.corrupt-*.json` beside it before anything is written, and the drawer
   says where.
-- Optional edge strip: a thin visible handle that marks where the drawer is,
-  with or without the word TODO. While it is on, it is the only trigger, and it
-  can open on click instead of hover. With the label it is at least 18 px thick.
-- The gear opens the settings: edge, position, size, roundness, opacity, text
-  size, hover zone, delays, order and date format. The same settings are in
-  Ryoku Settings > Add-ons > Todo drawer.
+- To keep the task file somewhere else (a synced folder, say), replace
+  `todos.json` in the state folder with a symlink to it. The drawer writes
+  through the link.
 
-Keyboard: bind `qs -c shell ipc call todoDrawer toggle` to a key for the edge
-drawer, or `ryoku-shell plugin todo-drawer` (Settings > Keybinds) for a centred
-quick view of the same list.
+## Layout
 
-## Why the service draws the drawer
+- Each edge has an anchor (top, center or bottom), a distance from that end,
+  and the space between drawers.
+- A drawer alone on its edge is as tall as its content, and so is its hover
+  zone or strip.
+- Drawers sharing an edge stack in their order from the anchor. Each keeps a
+  fixed stretch as tall as the drawer at its fullest, so nothing moves as
+  content changes.
+- Optional edge strip: a thin visible handle that marks where a drawer is,
+  with or without its name. While it is on, it is the only trigger, and it can
+  open on click instead of hover.
+
+## Keyboard
+
+The plugin binds no keys. Bind a key to one drawer's command, for example in
+Ryoku Hub > Keybinds:
+
+    qs -c shell ipc call edgeDrawers toggle todo
+
+The same target takes `open`, `close`, `settings` and `state`, each with the
+drawer's name. `ryoku-shell plugin edge-drawers` opens a centred quick view of
+the todo list.
+
+## Why the service draws the drawers
 
 Ryoku's frame-popout host closes an edge popout as soon as the pointer leaves
 the edge strip (the popout body is outside the input region until it is
 pinned), so a drawer you can click into is drawn by `service/Main.qml` as its
-own layer surface. One service instance per shell draws it (`leader.js`). The
-plugin's framePopout placement is the centred quick view.
+own layer surface. One service instance per shell draws them (`leader.js`).
+The plugin's framePopout placement is the centred quick view.
 
 ## What it runs, reads and writes
 
 - Runs `mkdir -p` once for its state folder, `cp` to back up a damaged task
-  file, `ryoku-plugins-place todo-drawer
-  settings <json>` to save a setting, and `ryoku-shell plugin todo-drawer` to
-  close the centred view.
-- Reads and writes `$XDG_STATE_HOME/ryoku/plugins/todo-drawer/todos.json`
+  file, `ryoku-plugins-place edge-drawers settings <json>` to save settings,
+  and `ryoku-shell plugin edge-drawers` to close the centred view.
+- Reads and writes `$XDG_STATE_HOME/ryoku/plugins/edge-drawers/todos.json`
   (a JSON array of `{ id, text, done, created }`).
 - No network access, no privileged commands.
+
+## Tests
+
+`tests/` holds unit tests for the edge layout and the settings logic. Run them
+with `QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tests`.
+They are left out of `git archive`, so an install from an export skips them.

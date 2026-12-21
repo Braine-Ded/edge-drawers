@@ -5,104 +5,107 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
 import "leader.js" as Leader
+import "settings.js" as Settings
+import "layout.js" as Layout
 
-// The plugin's logic. It keeps the task list, the settings, and the drawer's
-// open state. Ryoku's frame-popout host cannot keep an edge popout open under
-// the pointer, so the slide-out drawer is drawn here, once per shell (the first
-// service instance to load wins; see leader.js), on every screen.
+// The plugin's logic: every drawer's settings and state, and the layout of each
+// screen edge. Ryoku's frame-popout host cannot keep an edge popout open under
+// the pointer, so the drawers are drawn here, once per shell (the first service
+// instance to load wins; see leader.js), on every screen.
 //
-// Settings live in plugins.json like every plugin's: Ryoku Settings > Add-ons
-// renders and writes them, and the drawer's own settings page writes the same
-// fields through ryoku-plugins-place, the store's one writer.
+// Settings live in plugins.json like every plugin's. The organising ones (which
+// drawers, which edge, the order, each edge's anchor) are declared in the
+// manifest, so Ryoku Settings > Add-ons shows them; each drawer's own settings
+// are one object under its id, edited in the drawer.
 Item {
     id: svc
 
     property var pluginApi
 
+    // ── drawers ──
+    // To add a drawer: a DrawerCtl here, its defaults below, and its organising
+    // settings (<id>On, <id>Edge, <id>Order) in the manifest.
+    DrawerCtl {
+        id: todoCtl
+        svc: svc
+        drawerId: "todo"
+        label: "TODO"
+        body: Component { TodoBody { ctl: todoCtl; todos: store } }
+    }
+    readonly property var drawers: [todoCtl]
+
     // ── settings ──
     readonly property var defaults: ({
-        edge: "right", position: "bottom", offset: 24, gap: 8,
-        width: 360, maxRows: 10, radius: 16, opacity: 96, fontSize: 13, accentBorder: false,
-        hoverThickness: 6, hoverLength: "drawer", openDelay: 120, closeOnLeave: true,
-        closeDelay: 500, pinOnClick: true,
-        strip: false, stripClick: true, stripLabel: true, stripThickness: 6, stripLength: 120, stripOpacity: 70,
-        sort: "open-first", hideDone: false, showDates: true, dateFormat: "relative", confirmClear: false
+        org: {
+            todoOn: true, todoEdge: "right", todoOrder: 2,
+            rightAnchor: "bottom", rightOffset: 24, rightSpacing: 8,
+            leftAnchor: "bottom", leftOffset: 24, leftSpacing: 8
+        },
+        drawers: {
+            todo: {
+                gap: 8, width: 360, maxRows: 10, radius: 16, opacity: 96, fontSize: 13, accentBorder: false,
+                hoverThickness: 6, hoverLength: "drawer", openDelay: 120, closeOnLeave: true,
+                closeDelay: 500, pinOnClick: true,
+                strip: false, stripClick: true, stripLabel: true, stripThickness: 6,
+                stripMatch: true, stripLength: 120, stripOpacity: 70,
+                sort: "open-first", hideDone: false, showDates: true, dateFormat: "relative", confirmClear: false
+            }
+        }
     })
     readonly property var stored: (svc.pluginApi && svc.pluginApi.pluginSettings) ? svc.pluginApi.pluginSettings : ({})
-    // a change made here shows at once; the stored copy catches up when
-    // plugins.json reloads, which clears the local echo
+    // an edit shows at once; the stored copy catches up when plugins.json
+    // reloads, which drops the edits it now carries
     property var pending: Leader.state.pending
     onPendingChanged: Leader.state.pending = svc.pending
     onStoredChanged: {
-        // drop local echoes the stored copy now carries
-        const p = {};
-        for (const k in svc.pending)
-            if (String(svc.stored[k]) !== String(svc.pending[k])) p[k] = svc.pending[k];
-        if (Object.keys(p).length !== Object.keys(svc.pending).length) svc.pending = p;
+        const left = Settings.settle(svc.stored, svc.pending);
+        if (Object.keys(left).length !== Object.keys(svc.pending).length) svc.pending = left;
     }
-    readonly property var cfg: {
-        const out = Object.assign({}, svc.defaults);
-        for (const k in svc.stored)
-            if (k in out && svc.stored[k] !== undefined && svc.stored[k] !== null) out[k] = svc.stored[k];
-        for (const k in svc.pending) out[k] = svc.pending[k];
-        // numbers can arrive as strings from a hand edit
-        for (const k in out)
-            if (typeof svc.defaults[k] === "number") out[k] = (out[k] === "" || !isFinite(Number(out[k]))) ? svc.defaults[k] : Number(out[k]);
-        return out;
-    }
+    readonly property var cfg: Settings.resolve(svc.defaults, svc.stored, svc.pending)
 
-    // Edits apply live through `pending` and are saved by commit(), when the
-    // settings page is left or the drawer closes: saving rewrites plugins.json,
-    // which makes Ryoku rebuild this service.
+    // Edits apply live and are saved by commit(), when a settings page is left
+    // or a drawer closes: saving rewrites plugins.json, which makes Ryoku
+    // rebuild this service.
     function set(key, value) {
         const p = Object.assign({}, svc.pending); p[key] = value; svc.pending = p;
     }
-    function resetSettings() {
-        svc.pending = Object.assign({}, svc.defaults);
-    }
     function commit() {
-        const out = {};
-        for (const k in svc.pending)
-            if (String(svc.stored[k]) !== String(svc.pending[k])) out[k] = svc.pending[k];
+        const out = Settings.changes(svc.stored, svc.pending);
         if (Object.keys(out).length === 0 || writer.running) return;
-        writer.command = ["ryoku-plugins-place", "todo-drawer", "settings", JSON.stringify(out)];
+        writer.command = ["ryoku-plugins-place", "edge-drawers", "settings", JSON.stringify(out)];
         writer.running = true;
     }
     Process { id: writer }
+
+    // ── layout ──
+    // the segment of one edge each enabled drawer on it owns, on a screen of
+    // height screenH
+    function enabledOn(edge) { return svc.drawers.filter(d => d.enabled && d.place.edge === edge); }
+    function layoutFor(edge, screenH) {
+        const on = svc.enabledOn(edge);
+        if (on.length === 0) return {};
+        const o = svc.cfg.org;
+        return Layout.place({ anchor: o[edge + "Anchor"], offset: o[edge + "Offset"], spacing: o[edge + "Spacing"], margin: 8 },
+            on.map(d => ({ id: d.drawerId, order: d.place.order, live: d.live, full: d.full })), screenH);
+    }
 
     // ── tasks ──
     Store { id: store; lead: svc.isLeader }
     readonly property alias todos: store
 
-    // ── drawer state ──
-    property string openScreen: Leader.state.openScreen
-    property string mode: Leader.state.mode     // "" closed | hover | pinned | key
-    property string page: Leader.state.page     // list | settings
-    onOpenScreenChanged: Leader.state.openScreen = svc.openScreen
-    onModeChanged: { Leader.state.mode = svc.mode; if (svc.mode === "") svc.commit(); }
-    onPageChanged: { Leader.state.page = svc.page; if (svc.page !== "settings") svc.commit(); }
-    readonly property bool isOpen: svc.mode !== ""
-
+    // ── open state ──
+    function drawer(name) { return svc.drawers.find(d => d.drawerId === name) || null; }
+    function closeKeyed(except) {
+        for (const d of svc.drawers) if (d.drawerId !== except && d.mode === "key") d.close();
+    }
     function focusedScreenName() {
         const m = Hyprland.focusedMonitor;
         if (m && m.name) return m.name;
         const s = Quickshell.screens;
         return s.length > 0 ? s[0].name : "";
     }
-    function open(screenName, how) {
-        svc.openScreen = screenName;
-        if (svc.mode === "" || how !== "hover") svc.mode = how;
-    }
-    function close() {
-        svc.mode = "";
-        svc.page = "list";
-    }
-    function toggle() {
-        if (svc.isOpen) svc.close();
-        else svc.open(svc.focusedScreenName(), "key");
-    }
 
-    // ── one drawer per shell ──
+    // ── one set of drawers per shell ──
     property bool isLeader: false
     Component.onCompleted: svc.isLeader = Leader.claim(svc)
     Component.onDestruction: Leader.release(svc)
@@ -117,21 +120,30 @@ Item {
         active: svc.isLeader
         sourceComponent: Component {
             Item {
-                Variants {
-                    model: Quickshell.screens
-                    Drawer {
-                        ctl: svc
-                        cfg: svc.cfg
-                        todos: store
+                Repeater {
+                    model: svc.drawers.filter(d => d.enabled)
+                    delegate: Item {
+                        id: slot
+                        required property var modelData
+                        Variants {
+                            model: Quickshell.screens
+                            Drawer {
+                                ctl: slot.modelData
+                                svc: svc
+                            }
+                        }
                     }
                 }
                 IpcHandler {
-                    target: "todoDrawer"
-                    function toggle(): void { svc.toggle(); }
-                    function open(): void { svc.open(svc.focusedScreenName(), "key"); }
-                    function close(): void { svc.close(); }
-                    function settings(): void { svc.page = "settings"; svc.open(svc.focusedScreenName(), "key"); }
-                    function state(): string { return svc.mode === "" ? "closed" : svc.mode; }
+                    target: "edgeDrawers"
+                    function toggle(name: string): void { const d = svc.drawer(name); if (d) d.toggle(); }
+                    function open(name: string): void { const d = svc.drawer(name); if (d) d.open(svc.focusedScreenName(), "key"); }
+                    function close(name: string): void { const d = svc.drawer(name); if (d) d.close(); }
+                    function settings(name: string): void {
+                        const d = svc.drawer(name);
+                        if (d) { d.page = "settings"; d.open(svc.focusedScreenName(), "key"); }
+                    }
+                    function state(name: string): string { const d = svc.drawer(name); return !d ? "unknown" : d.mode === "" ? "closed" : d.mode; }
                 }
             }
         }

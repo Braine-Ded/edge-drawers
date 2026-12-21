@@ -1,0 +1,62 @@
+import QtQuick
+import "leader.js" as Leader
+
+// One drawer's state and settings, as its window and views see them. Main.qml
+// owns one per drawer.
+QtObject {
+    id: ctl
+
+    required property var svc
+    required property string drawerId
+    required property string label       // on the edge strip
+    required property Component body     // the drawer's content (see Drawer.qml)
+
+    readonly property var cfg: ctl.svc.cfg[ctl.drawerId]
+    readonly property bool enabled: ctl.svc.cfg.org[ctl.drawerId + "On"]
+    // where it sits: its edge and order, and that edge's settings
+    readonly property var place: {
+        const o = ctl.svc.cfg.org;
+        const e = o[ctl.drawerId + "Edge"];
+        return { edge: e, order: o[ctl.drawerId + "Order"], anchor: o[e + "Anchor"], offset: o[e + "Offset"], spacing: o[e + "Spacing"] };
+    }
+    function setPlace(key, value) {
+        const e = ctl.place.edge;
+        const k = key === "edge" || key === "order" ? ctl.drawerId + key.charAt(0).toUpperCase() + key.slice(1)
+            : e + key.charAt(0).toUpperCase() + key.slice(1);
+        ctl.svc.set(k, value);
+    }
+    function set(key, value) { ctl.svc.set(ctl.drawerId + "/" + key, value); }
+    function resetSettings() {
+        const d = ctl.svc.defaults.drawers[ctl.drawerId];
+        for (const k in d) ctl.set(k, d[k]);
+    }
+    function commit() { ctl.svc.commit(); }
+
+    // heights the window reports, for the edge layout: now, and at its tallest
+    property real live: 0
+    property real full: 0
+
+    // "" closed | hover | pinned | key
+    property string mode: Leader.drawer(ctl.drawerId).mode
+    property string page: Leader.drawer(ctl.drawerId).page   // list | settings
+    property string openScreen: Leader.drawer(ctl.drawerId).openScreen
+    onModeChanged: { Leader.drawer(ctl.drawerId).mode = ctl.mode; if (ctl.mode === "") ctl.commit(); }
+    onPageChanged: { Leader.drawer(ctl.drawerId).page = ctl.page; if (ctl.page !== "settings") ctl.commit(); }
+    onOpenScreenChanged: Leader.drawer(ctl.drawerId).openScreen = ctl.openScreen
+    readonly property bool isOpen: ctl.mode !== ""
+
+    function open(screenName, how) {
+        // one drawer at a time takes the keyboard
+        if (how === "key") ctl.svc.closeKeyed(ctl.drawerId);
+        ctl.openScreen = screenName;
+        if (ctl.mode === "" || how !== "hover") ctl.mode = how;
+    }
+    function close() {
+        ctl.mode = "";
+        ctl.page = "list";
+    }
+    function toggle() {
+        if (ctl.isOpen) ctl.close();
+        else ctl.open(ctl.svc.focusedScreenName(), "key");
+    }
+}

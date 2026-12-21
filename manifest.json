@@ -1,9 +1,9 @@
 {
-  "id": "todo-drawer",
-  "name": "Todo drawer",
-  "version": "0.4.0",
+  "id": "edge-drawers",
+  "name": "Edge drawers",
+  "version": "0.1.0",
   "author": "Braine-Ded <236178851+Braine-Ded@users.noreply.github.com>",
-  "description": "A slide-out todo drawer on a screen edge: hover to peek, click to keep it, add, tick, edit and clear tasks. Fully configurable.",
+  "description": "Slide-out drawers on the screen edges that share an edge without overlapping. Starts with a todo list: hover to peek, click to keep it, full keyboard control.",
   "license": "MIT",
   "official": false,
   "hosts": [
@@ -16,9 +16,13 @@
   "files": [
     "service/Store.qml",
     "service/Drawer.qml",
+    "service/DrawerCtl.qml",
+    "service/TodoBody.qml",
     "service/TodoView.qml",
     "service/SettingsView.qml",
     "service/leader.js",
+    "service/layout.js",
+    "service/settings.js",
     "service/tasks.js"
   ],
   "capabilities": {
@@ -48,10 +52,17 @@
   "metadata": {
     "settings": [
       {
-        "key": "edge",
+        "key": "todoOn",
+        "type": "toggle",
+        "label": "Todo drawer",
+        "group": "Drawers",
+        "default": true
+      },
+      {
+        "key": "todoEdge",
         "type": "choice",
-        "label": "Edge",
-        "group": "Placement",
+        "label": "Todo: edge",
+        "group": "Drawers",
         "default": "right",
         "options": [
           {
@@ -65,10 +76,20 @@
         ]
       },
       {
-        "key": "position",
+        "key": "todoOrder",
+        "type": "slider",
+        "label": "Todo: order on its edge",
+        "group": "Drawers",
+        "default": 2,
+        "min": 1,
+        "max": 9,
+        "step": 1
+      },
+      {
+        "key": "rightAnchor",
         "type": "choice",
-        "label": "Position",
-        "group": "Placement",
+        "label": "Right edge: anchor",
+        "group": "Right edge",
         "default": "bottom",
         "options": [
           {
@@ -86,260 +107,65 @@
         ]
       },
       {
-        "key": "offset",
+        "key": "rightOffset",
         "type": "slider",
-        "label": "Distance from end (px)",
-        "group": "Placement",
+        "label": "Right edge: distance from end (px)",
+        "group": "Right edge",
         "default": 24,
         "min": 0,
         "max": 400,
         "step": 8
       },
       {
-        "key": "gap",
+        "key": "rightSpacing",
         "type": "slider",
-        "label": "Gap from edge (px)",
-        "group": "Placement",
+        "label": "Right edge: space between drawers (px)",
+        "group": "Right edge",
         "default": 8,
         "min": 0,
         "max": 48,
         "step": 2
       },
       {
-        "key": "width",
-        "type": "slider",
-        "label": "Width (px)",
-        "group": "Look",
-        "default": 360,
-        "min": 260,
-        "max": 720,
-        "step": 20
+        "key": "leftAnchor",
+        "type": "choice",
+        "label": "Left edge: anchor",
+        "group": "Left edge",
+        "default": "bottom",
+        "options": [
+          {
+            "value": "top",
+            "label": "Top"
+          },
+          {
+            "value": "center",
+            "label": "Center"
+          },
+          {
+            "value": "bottom",
+            "label": "Bottom"
+          }
+        ]
       },
       {
-        "key": "maxRows",
+        "key": "leftOffset",
         "type": "slider",
-        "label": "Visible rows",
-        "group": "Look",
-        "default": 10,
-        "min": 3,
-        "max": 30,
-        "step": 1
-      },
-      {
-        "key": "radius",
-        "type": "slider",
-        "label": "Corner roundness (px)",
-        "group": "Look",
-        "default": 16,
+        "label": "Left edge: distance from end (px)",
+        "group": "Left edge",
+        "default": 24,
         "min": 0,
-        "max": 40,
-        "step": 2
-      },
-      {
-        "key": "opacity",
-        "type": "slider",
-        "label": "Opacity (%)",
-        "group": "Look",
-        "default": 96,
-        "min": 40,
-        "max": 100,
-        "step": 5
-      },
-      {
-        "key": "fontSize",
-        "type": "slider",
-        "label": "Text size (px)",
-        "group": "Look",
-        "default": 13,
-        "min": 10,
-        "max": 20,
-        "step": 1
-      },
-      {
-        "key": "accentBorder",
-        "type": "toggle",
-        "label": "Accent border",
-        "group": "Look",
-        "default": false
-      },
-      {
-        "key": "strip",
-        "type": "toggle",
-        "label": "Show a strip at the edge",
-        "group": "Edge strip",
-        "default": false
-      },
-      {
-        "key": "stripClick",
-        "type": "toggle",
-        "label": "Open on click, not hover",
-        "group": "Edge strip",
-        "default": true
-      },
-      {
-        "key": "stripLabel",
-        "type": "toggle",
-        "label": "Show TODO on the strip (18 px or thicker)",
-        "group": "Edge strip",
-        "default": true
-      },
-      {
-        "key": "stripThickness",
-        "type": "slider",
-        "label": "Strip thickness (px)",
-        "group": "Edge strip",
-        "default": 6,
-        "min": 2,
-        "max": 32,
-        "step": 1
-      },
-      {
-        "key": "stripLength",
-        "type": "slider",
-        "label": "Strip length (px)",
-        "group": "Edge strip",
-        "default": 120,
-        "min": 40,
         "max": 400,
-        "step": 20
+        "step": 8
       },
       {
-        "key": "stripOpacity",
+        "key": "leftSpacing",
         "type": "slider",
-        "label": "Strip opacity (%)",
-        "group": "Edge strip",
-        "default": 70,
-        "min": 10,
-        "max": 100,
-        "step": 10
-      },
-      {
-        "key": "hoverThickness",
-        "type": "slider",
-        "label": "Hover zone depth (px)",
-        "group": "Behaviour",
-        "default": 6,
-        "min": 1,
-        "max": 40,
-        "step": 1
-      },
-      {
-        "key": "hoverLength",
-        "type": "choice",
-        "label": "Hover zone length",
-        "group": "Behaviour",
-        "default": "drawer",
-        "options": [
-          {
-            "value": "drawer",
-            "label": "Drawer height"
-          },
-          {
-            "value": "edge",
-            "label": "Whole edge"
-          }
-        ]
-      },
-      {
-        "key": "openDelay",
-        "type": "slider",
-        "label": "Open delay (ms)",
-        "group": "Behaviour",
-        "default": 120,
+        "label": "Left edge: space between drawers (px)",
+        "group": "Left edge",
+        "default": 8,
         "min": 0,
-        "max": 1000,
-        "step": 50
-      },
-      {
-        "key": "pinOnClick",
-        "type": "toggle",
-        "label": "Keep open after a click",
-        "group": "Behaviour",
-        "default": true
-      },
-      {
-        "key": "closeOnLeave",
-        "type": "toggle",
-        "label": "Close when the mouse leaves",
-        "group": "Behaviour",
-        "default": true
-      },
-      {
-        "key": "closeDelay",
-        "type": "slider",
-        "label": "Close delay (ms)",
-        "group": "Behaviour",
-        "default": 500,
-        "min": 0,
-        "max": 3000,
-        "step": 100
-      },
-      {
-        "key": "sort",
-        "type": "choice",
-        "label": "Order",
-        "group": "Tasks",
-        "default": "open-first",
-        "options": [
-          {
-            "value": "open-first",
-            "label": "Open first"
-          },
-          {
-            "value": "newest",
-            "label": "Newest"
-          },
-          {
-            "value": "oldest",
-            "label": "Oldest"
-          }
-        ]
-      },
-      {
-        "key": "hideDone",
-        "type": "toggle",
-        "label": "Hide done tasks",
-        "group": "Tasks",
-        "default": false
-      },
-      {
-        "key": "showDates",
-        "type": "toggle",
-        "label": "Show when added",
-        "group": "Tasks",
-        "default": true
-      },
-      {
-        "key": "dateFormat",
-        "type": "choice",
-        "label": "Date format",
-        "group": "Tasks",
-        "default": "relative",
-        "options": [
-          {
-            "value": "relative",
-            "label": "2h"
-          },
-          {
-            "value": "d MMM",
-            "label": "14 Dec"
-          },
-          {
-            "value": "dd/MM",
-            "label": "14/12"
-          },
-          {
-            "value": "ddd d MMM",
-            "label": "Mon 14 Dec"
-          }
-        ]
-      },
-      {
-        "key": "confirmClear",
-        "type": "toggle",
-        "label": "Confirm before clearing done",
-        "group": "Tasks",
-        "default": false
+        "max": 48,
+        "step": 2
       }
     ]
   }

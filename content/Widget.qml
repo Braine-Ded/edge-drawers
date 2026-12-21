@@ -5,8 +5,8 @@ import Quickshell.Io
 import Ryoku.PluginKit.Singletons
 import "../service"
 
-// The centred quick view (`ryoku-shell plugin todo-drawer`): the same list and
-// settings as the edge drawer, over the shared task file.
+// The centred quick view (`ryoku-shell plugin edge-drawers`): the todo
+// drawer's list and settings, over the same task file.
 Item {
     id: root
 
@@ -22,6 +22,7 @@ Item {
     signal requestClose()
 
     readonly property var service: pluginApi ? pluginApi.mainInstance : null
+    readonly property var todo: root.service ? root.service.drawer("todo") : null
 
     // what the list and settings views drive here: a page switch and a close
     QtObject {
@@ -30,13 +31,17 @@ Item {
         property string page: "list"
         onPageChanged: if (page !== "settings" && root.service) root.service.commit()
         function close() { closer.running = true; }
-        function set(k, v) { if (root.service) root.service.set(k, v); }
-        function resetSettings() { if (root.service) root.service.resetSettings(); }
+        readonly property var cfg: root.todo ? root.todo.cfg : ({})
+        readonly property var place: root.todo ? root.todo.place : ({})
+        readonly property string label: "TODO"
+        function set(k, v) { if (root.todo) root.todo.set(k, v); }
+        function setPlace(k, v) { if (root.todo) root.todo.setPlace(k, v); }
+        function resetSettings() { if (root.todo) root.todo.resetSettings(); }
     }
-    Process { id: closer; command: ["ryoku-shell", "plugin", "todo-drawer"] }
+    Process { id: closer; command: ["ryoku-shell", "plugin", "edge-drawers"] }
 
-    readonly property bool ready: root.service !== null && root.service.cfg !== undefined
-    implicitWidth: root.ready ? root.service.cfg.width : 360
+    readonly property bool ready: root.todo !== null && root.todo.cfg !== undefined
+    implicitWidth: root.ready ? root.todo.cfg.width : 360
     implicitHeight: !root.ready ? 200
         : (shim.page === "settings" ? Math.min(560, views.item ? views.item.settingsHeight : 400)
                                     : (views.item ? views.item.listHeight : 200))
@@ -61,7 +66,7 @@ Item {
                     anchors.fill: parent
                     visible: shim.page === "list"
                     ctl: shim
-                    cfg: root.service.cfg
+                    cfg: root.todo.cfg
                     todos: root.service.todos
                     live: root.active
                 }
@@ -70,7 +75,7 @@ Item {
                     anchors.fill: parent
                     visible: shim.page === "settings"
                     ctl: shim
-                    cfg: root.service.cfg
+                    cfg: root.todo.cfg
                 }
             }
         }

@@ -3,9 +3,9 @@ import QtQuick
 import QtQuick.Controls
 import Ryoku.PluginKit.Singletons
 
-// In-drawer settings. Every control goes through the service, which writes
-// plugins.json with ryoku-plugins-place: the same store and the same fields as
-// Ryoku Settings > Add-ons > Todo drawer.
+// A drawer's settings page. Every control goes through the drawer's DrawerCtl,
+// which writes plugins.json with ryoku-plugins-place. The Placement rows are the
+// same fields Ryoku Settings > Add-ons > Edge drawers shows.
 Item {
     id: root
 
@@ -219,9 +219,11 @@ Item {
             width: flick.width - 6
 
             Heading { text: "Placement" }
-            Choice { label: "Edge"; value: root.cfg.edge; options: [["left", "Left"], ["right", "Right"]]; onPick: v => root.ctl.set("edge", v) }
-            Choice { label: "Position"; value: root.cfg.position; options: [["top", "Top"], ["center", "Center"], ["bottom", "Bottom"]]; onPick: v => root.ctl.set("position", v) }
-            Stepper { label: "Distance from end"; value: root.cfg.offset; from: 0; to: 400; step: 8; suffix: " px"; onPick: v => root.ctl.set("offset", v) }
+            Choice { label: "Edge"; value: root.ctl.place.edge; options: [["left", "Left"], ["right", "Right"]]; onPick: v => root.ctl.setPlace("edge", v) }
+            Stepper { label: "Order on the edge"; value: root.ctl.place.order; from: 1; to: 9; step: 1; onPick: v => root.ctl.setPlace("order", v) }
+            Choice { label: "Edge anchor"; value: root.ctl.place.anchor; options: [["top", "Top"], ["center", "Center"], ["bottom", "Bottom"]]; onPick: v => root.ctl.setPlace("anchor", v) }
+            Stepper { label: "Distance from end"; value: root.ctl.place.offset; from: 0; to: 400; step: 8; suffix: " px"; onPick: v => root.ctl.setPlace("offset", v) }
+            Stepper { label: "Space between drawers"; value: root.ctl.place.spacing; from: 0; to: 48; step: 2; suffix: " px"; onPick: v => root.ctl.setPlace("spacing", v) }
             Stepper { label: "Gap from edge"; value: root.cfg.gap; from: 0; to: 48; step: 2; suffix: " px"; onPick: v => root.ctl.set("gap", v) }
 
             Heading { text: "Look" }
@@ -235,14 +237,15 @@ Item {
             Heading { text: "Edge strip" }
             Toggle { label: "Show a strip at the edge"; value: root.cfg.strip; onPick: v => root.ctl.set("strip", v) }
             Toggle { visible: root.cfg.strip; label: "Open on click, not hover"; value: root.cfg.stripClick; onPick: v => root.ctl.set("stripClick", v) }
-            Toggle { visible: root.cfg.strip; label: "Show TODO on the strip"; value: root.cfg.stripLabel; onPick: v => root.ctl.set("stripLabel", v) }
+            Toggle { visible: root.cfg.strip; label: "Show " + root.ctl.label + " on the strip"; value: root.cfg.stripLabel; onPick: v => root.ctl.set("stripLabel", v) }
             Stepper { visible: root.cfg.strip; label: "Strip thickness"; value: root.cfg.stripThickness; from: 2; to: 32; step: 1; suffix: " px"; onPick: v => root.ctl.set("stripThickness", v) }
-            Stepper { visible: root.cfg.strip; label: "Strip length"; value: root.cfg.stripLength; from: 40; to: 400; step: 20; suffix: " px"; onPick: v => root.ctl.set("stripLength", v) }
+            Toggle { visible: root.cfg.strip; label: "Strip as long as the drawer"; value: root.cfg.stripMatch; onPick: v => root.ctl.set("stripMatch", v) }
+            Stepper { visible: root.cfg.strip && !root.cfg.stripMatch; label: "Strip length"; value: root.cfg.stripLength; from: 40; to: 400; step: 20; suffix: " px"; onPick: v => root.ctl.set("stripLength", v) }
             Stepper { visible: root.cfg.strip; label: "Strip opacity"; value: root.cfg.stripOpacity; from: 10; to: 100; step: 10; suffix: "%"; onPick: v => root.ctl.set("stripOpacity", v) }
 
             Heading { text: "Behaviour" }
             Stepper { label: "Hover zone depth"; value: root.cfg.hoverThickness; from: 1; to: 40; step: 1; suffix: " px"; onPick: v => root.ctl.set("hoverThickness", v) }
-            Choice { label: "Hover zone length"; value: root.cfg.hoverLength; options: [["drawer", "Drawer height"], ["edge", "Whole edge"]]; onPick: v => root.ctl.set("hoverLength", v) }
+            Choice { label: "Hover zone length"; value: root.cfg.hoverLength; options: [["drawer", "Drawer height"], ["edge", "Whole edge (alone)"]]; onPick: v => root.ctl.set("hoverLength", v) }
             Stepper { label: "Open delay"; value: root.cfg.openDelay; from: 0; to: 1000; step: 50; suffix: " ms"; onPick: v => root.ctl.set("openDelay", v) }
             Toggle { label: "Keep open after a click"; value: root.cfg.pinOnClick; onPick: v => root.ctl.set("pinOnClick", v) }
             Toggle { label: "Close when the mouse leaves"; value: root.cfg.closeOnLeave; onPick: v => root.ctl.set("closeOnLeave", v) }

@@ -3,21 +3,27 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import Ryoku.PluginKit.Singletons
+import "layout.js" as Layout
 
-// One drawer surface per screen. Input reaches it only through the edge hot
-// zone and, while open, the drawer's own rectangle (plus the gap to the edge),
-// so the rest of the screen stays clickable.
+// One drawer on one screen. Its place on the edge is the segment the edge
+// layout gives it (layout.js), so drawers sharing an edge never overlap. Input
+// reaches it only through its hot zone and, while open, its own rectangle
+// (plus the gap to the edge), so the rest of the screen stays clickable.
+//
+// The content is the drawer's `body` component. A body is an Item that takes
+// `live` (the drawer is showing), and offers `busy` (don't close on leave), `focusInput()`,
+// `implicitHeight` (now) and `fullHeight` (at its tallest).
 PanelWindow {
     id: win
 
     required property var modelData
     required property var ctl
-    required property var cfg
-    required property var todos
+    required property var svc
 
+    readonly property var cfg: win.ctl.cfg
     screen: modelData
     readonly property string screenName: win.modelData ? win.modelData.name : ""
-    readonly property bool right: win.cfg.edge !== "left"
+    readonly property bool right: win.ctl.place.edge !== "left"
     readonly property bool shown: win.ctl.isOpen && win.ctl.openScreen === win.screenName
     readonly property real pad: 14
 
@@ -32,7 +38,7 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
     color: "transparent"
     WlrLayershell.layer: WlrLayer.Top
-    WlrLayershell.namespace: "todo-drawer"
+    WlrLayershell.namespace: "edge-drawers-" + win.ctl.drawerId
     WlrLayershell.keyboardFocus: !win.shown ? WlrKeyboardFocus.None
         : (win.ctl.mode === "key" ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand)
 
@@ -42,15 +48,18 @@ PanelWindow {
     }
 
     // ── geometry ──
-    readonly property real maxH: Math.max(120, win.height - 2 * win.cfg.gap)
-    readonly property real panelH: Math.min(win.maxH, content.implicitHeight + 2 * win.pad)
-    readonly property real targetY: {
-        const p = win.cfg.position;
-        let y = p === "top" ? win.cfg.offset
-            : p === "center" ? (win.height - win.panelH) / 2
-            : win.height - win.cfg.offset - win.panelH;
-        return Math.max(win.cfg.gap, Math.min(y, win.height - win.cfg.gap - win.panelH));
+    // report this drawer's heights for the layout; every screen's copy reports
+    // the same numbers
+    readonly property real liveH: body.item ? body.item.implicitHeight + 2 * win.pad : 120
+    readonly property real fullH: body.item ? Math.max(body.item.fullHeight, body.item.implicitHeight) + 2 * win.pad : 120
+    onLiveHChanged: win.ctl.live = win.liveH
+    onFullHChanged: win.ctl.full = win.fullH
+    readonly property bool shared: win.svc.enabledOn(win.ctl.place.edge).length > 1
+    readonly property var seg: {
+        const s = win.svc.layoutFor(win.ctl.place.edge, win.height)[win.ctl.drawerId];
+        return s ? s : { y: 0, h: win.liveH };
     }
+    readonly property var panelSpan: Layout.span(win.seg, win.ctl.place.anchor, win.liveH)
     readonly property real restX: win.right ? win.width - win.cfg.gap - win.cfg.width : win.cfg.gap
     readonly property real hideX: win.right ? win.width + 4 : -win.cfg.width - 4
 
@@ -59,10 +68,11 @@ PanelWindow {
     readonly property bool strip: win.cfg.strip
     readonly property bool clickOnly: win.strip && win.cfg.stripClick
     readonly property real stripW: win.cfg.stripLabel ? Math.max(18, win.cfg.stripThickness) : win.cfg.stripThickness
-    // kept inside the drawer's own extent, at the same end it is anchored to
-    readonly property real stripH: Math.min(win.panelH, win.cfg.stripLabel ? Math.max(56, win.cfg.stripLength) : win.cfg.stripLength)
-    readonly property real stripY: win.targetY + (win.panelH - win.stripH)
-        * (win.cfg.position === "top" ? 0 : win.cfg.position === "center" ? 0.5 : 1)
+    readonly property var stripSpan: Layout.span(win.seg, win.ctl.place.anchor,
+        win.cfg.stripMatch ? win.seg.h : win.cfg.stripLabel ? Math.max(56, win.cfg.stripLength) : win.cfg.stripLength)
+    // without a strip, the hot zone is the segment, or the whole edge when the
+    // drawer has the edge to itself and asks for it
+    readonly property bool wholeEdge: !win.shared && win.cfg.hoverLength === "edge"
 
     // ── open / close ──
     // every part of the input mask counts as inside: a spot that takes the
@@ -86,11 +96,11 @@ PanelWindow {
         id: closeTimer
         interval: Math.max(0, win.cfg.closeDelay)
         onTriggered: {
-            if (!win.pointerIn && win.ctl.mode === "hover" && !list.busy)
+            if (!win.pointerIn && win.ctl.mode === "hover" && !(body.item && body.item.busy))
                 win.ctl.close();
         }
     }
-    Timer { id: focusTimer; interval: 80; onTriggered: list.focusInput() }
+    Timer { id: focusTimer; interval: 80; onTriggered: if (body.item) body.item.focusInput() }
 
     // edge hot zone; keeps its size while open, so a pointer resting on it
     // neither loses the drawer nor triggers it again
@@ -98,8 +108,8 @@ PanelWindow {
         id: trigger
         width: win.strip ? win.stripW : Math.max(1, win.cfg.hoverThickness)
         x: win.right ? win.width - width : 0
-        y: win.strip ? win.stripY : win.cfg.hoverLength === "edge" ? 0 : win.targetY
-        height: win.strip ? win.stripH : win.cfg.hoverLength === "edge" ? win.height : win.panelH
+        y: win.strip ? win.stripSpan.y : win.wholeEdge ? 0 : win.seg.y
+        height: win.strip ? win.stripSpan.h : win.wholeEdge ? win.height : win.seg.h
         HoverHandler {
             id: trigHover
             cursorShape: win.clickOnly && !win.shown ? Qt.PointingHandCursor : Qt.ArrowCursor
@@ -124,7 +134,7 @@ PanelWindow {
                 anchors.centerIn: parent
                 visible: win.cfg.stripLabel
                 rotation: -90
-                text: "TODO"
+                text: win.ctl.label
                 color: Theme.cardTop
                 font.family: Theme.font
                 font.pixelSize: 11
@@ -138,17 +148,17 @@ PanelWindow {
     Item {
         id: hold
         x: win.right ? win.restX : 0
-        y: win.targetY
+        y: win.panelSpan.y
         width: win.shown ? win.cfg.width + win.cfg.gap : 0
-        height: win.shown ? win.panelH : 0
+        height: win.shown ? win.panelSpan.h : 0
         HoverHandler { id: holdHover }
     }
 
     Rectangle {
         id: panel
         width: win.cfg.width
-        height: win.panelH
-        y: win.targetY
+        height: win.panelSpan.h
+        y: win.panelSpan.y
         x: win.hideX + (win.restX - win.hideX) * win.reveal
         visible: win.reveal > 0.001
         radius: win.cfg.radius
@@ -164,31 +174,16 @@ PanelWindow {
         }
 
         FocusScope {
-            id: content
             anchors.fill: parent
             anchors.margins: win.pad
             focus: true
-            implicitHeight: win.ctl.page === "settings" ? settings.implicitHeight : list.implicitHeight
             Keys.onEscapePressed: win.ctl.close()
-
-            TodoView {
-                id: list
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                height: parent.height
-                visible: win.ctl.page === "list"
-                ctl: win.ctl
-                cfg: win.cfg
-                todos: win.todos
-                live: win.shown
-            }
-            SettingsView {
-                id: settings
+            Loader {
+                id: body
                 anchors.fill: parent
-                visible: win.ctl.page === "settings"
-                ctl: win.ctl
-                cfg: win.cfg
+                focus: true
+                sourceComponent: win.ctl.body
+                onLoaded: body.item.live = Qt.binding(() => win.shown)
             }
         }
     }

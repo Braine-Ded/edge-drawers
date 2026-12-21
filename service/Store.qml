@@ -6,7 +6,7 @@ import "leader.js" as Leader
 import "tasks.js" as Tasks
 
 // Tasks: an array of { id, text, done, created } in
-// $XDG_STATE_HOME/ryoku/plugins/todo-drawer/todos.json (R8). Watched, so every
+// $XDG_STATE_HOME/ryoku/plugins/edge-drawers/todos.json (R8). Watched, so every
 // instance and view sees the same list. Nothing is written until the file has
 // been read, and a damaged file is copied aside before it is replaced.
 Item {
@@ -15,7 +15,7 @@ Item {
     // only the leading service instance repairs a damaged file
     property bool lead: true
 
-    readonly property string dir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/ryoku/plugins/todo-drawer"
+    readonly property string dir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/ryoku/plugins/edge-drawers"
     readonly property string filePath: svc.dir + "/todos.json"
     property bool ready: false
     property bool writable: false

@@ -9,7 +9,7 @@ TestCase {
     name: "Settings"
 
     readonly property var defaults: ({
-        layout: { right: { anchor: "end", items: ["todo"], gaps: [24, 24] } },
+        layout: { right: { anchor: "end", items: ["todo"], separators: [24, 24] } },
         drawers: { todo: { width: 360, strip: false, dateFormat: "relative" }, system: { width: 320 } }
     })
 
@@ -32,7 +32,7 @@ TestCase {
         compare(cfg[data.part][data.key], data.want);
     }
 
-    readonly property var leftLayout: ({ left: { anchor: "start", items: ["todo"], gaps: [8, 8] } })
+    readonly property var leftLayout: ({ left: { anchor: "start", items: ["todo"], separators: [8, 8] } })
     function test_resolve_layout_data() {
         return [
             { tag: "nothing stored gives the default", stored: {}, pending: {}, want: "right" },
@@ -71,8 +71,8 @@ TestCase {
             { tag: "no edits", stored: { todo: { width: 400 } }, pending: {} },
             { tag: "edit equal to stored", stored: { todo: { width: 400 } }, pending: { "todo/width": 400 } },
             { tag: "number and its string", stored: { todo: { width: "24" } }, pending: { "todo/width": 24 } },
-            { tag: "a layout equal to stored", stored: { layout: { right: { anchor: "end", items: [], gaps: [24] } } },
-              pending: { layout: { right: { anchor: "end", items: [], gaps: [24] } } } },
+            { tag: "a layout equal to stored", stored: { layout: { right: { anchor: "end", items: [], separators: [24] } } },
+              pending: { layout: { right: { anchor: "end", items: [], separators: [24] } } } },
         ];
     }
     function test_nothing_to_write(data) {

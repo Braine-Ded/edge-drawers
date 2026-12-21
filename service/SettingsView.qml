@@ -286,7 +286,7 @@ FocusScope {
             id: body
             width: flick.width - 6
 
-            Heading { text: "Placement" }
+            Heading { text: "Edge" }
             Action { label: "Arrange drawers…"; onActivated: root.ctl.arrange() }
             Stepper { label: "Gap from screen edge"; value: root.cfg.gap; from: 0; to: 48; step: 2; suffix: " px"; onPick: v => root.ctl.set("gap", v) }
 

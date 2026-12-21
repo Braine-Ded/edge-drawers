@@ -2,10 +2,10 @@
 // The edge layout (ADR-0004). No I/O: Main.qml holds the layout, Drawer.qml
 // and ArrangeView.qml ask it where things go.
 //
-// layout: { top|right|bottom|left: { anchor, items, gaps } }
+// layout: { top|right|bottom|left: { anchor, items, separators } }
 //   anchor: "start" (top or left end) | "center" | "end" (bottom or right end)
 //   items:  drawer ids, from the start of the edge to its end
-//   gaps:   the N+1 separators in px: before, between and after the drawers.
+//   separators:   the N+1 separators in px: before, between and after the drawers.
 //           The stretching one(s) keep a value but it plays no part.
 // A drawer is on at most one edge; on none, it is off.
 //
@@ -14,12 +14,12 @@
 
 var EDGES = ["top", "right", "bottom", "left"];
 var ANCHORS = ["start", "center", "end"];
-var JOIN_GAP = 8;     // before a drawer that joins an edge
-var EDGE_GAP = 24;    // an edge's outer separators when nothing says otherwise
+var JOIN_SEPARATOR = 8;    // before a drawer that joins an edge
+var EDGE_SEPARATOR = 24;   // an edge's outer separators when nothing says otherwise
 
 function _sum(a) { return a.reduce((x, y) => x + y, 0); }
 function _copy(layout) { return JSON.parse(JSON.stringify(layout)); }
-function _gap(v) { const n = Number(v); return isFinite(n) && n > 0 ? Math.round(n) : 0; }
+function _separator(v) { const n = Number(v); return isFinite(n) && n > 0 ? Math.round(n) : 0; }
 
 // the separators that stretch, for an edge with n drawers
 function stretching(anchor, n) {
@@ -39,16 +39,16 @@ function normalize(stored, ids) {
     for (const e of EDGES) {
         const s = stored && stored[e] && typeof stored[e] === "object" ? stored[e] : {};
         const raw = Array.isArray(s.items) ? s.items : [];
-        const rawGaps = Array.isArray(s.gaps) && s.gaps.length === raw.length + 1 ? s.gaps : null;
-        const items = [], gaps = [rawGaps ? _gap(rawGaps[0]) : EDGE_GAP];
+        const rawSeparators = Array.isArray(s.separators) && s.separators.length === raw.length + 1 ? s.separators : null;
+        const items = [], separators = [rawSeparators ? _separator(rawSeparators[0]) : EDGE_SEPARATOR];
         raw.forEach((id, i) => {
             if (ids.indexOf(id) < 0 || seen[id]) return;
             seen[id] = true;
             items.push(id);
-            gaps.push(rawGaps ? _gap(rawGaps[i + 1]) : JOIN_GAP);
+            separators.push(rawSeparators ? _separator(rawSeparators[i + 1]) : JOIN_SEPARATOR);
         });
-        if (!rawGaps && items.length > 0) gaps[gaps.length - 1] = EDGE_GAP;
-        out[e] = { anchor: ANCHORS.indexOf(s.anchor) >= 0 ? s.anchor : "end", items: items, gaps: gaps };
+        if (!rawSeparators && items.length > 0) separators[separators.length - 1] = EDGE_SEPARATOR;
+        out[e] = { anchor: ANCHORS.indexOf(s.anchor) >= 0 ? s.anchor : "end", items: items, separators: separators };
     }
     return out;
 }
@@ -57,9 +57,9 @@ function normalize(stored, ids) {
 // from the start of the edge. sizes: each drawer's length, in item order.
 // Too long to fit: the set separators shrink by the same share, then the
 // drawers; nothing leaves the edge.
-function place(edge, sizes, length) {
+function segments(edge, sizes, length) {
     const st = stretching(edge.anchor, edge.items.length);
-    let g = edge.gaps.map((v, i) => st.indexOf(i) >= 0 ? 0 : v);
+    let g = edge.separators.map((v, i) => st.indexOf(i) >= 0 ? 0 : v);
     let s = sizes.slice();
     const gs = _sum(g), ss = _sum(s);
     if (gs + ss > length) {
@@ -84,7 +84,7 @@ function place(edge, sizes, length) {
 function _room(layout, edge, fit) {
     const e = layout[edge];
     const st = stretching(e.anchor, e.items.length);
-    const set = _sum(e.gaps.filter((v, i) => st.indexOf(i) < 0));
+    const set = _sum(e.separators.filter((v, i) => st.indexOf(i) < 0));
     const max = _sum(e.items.map(id => fit.max[edge][id] || 0));
     return Math.max(0, fit.length[edge] - max - set);
 }
@@ -101,23 +101,23 @@ function move(layout, id, delta, fit) {
     const before = st.indexOf(i) < 0, after = st.indexOf(i + 1) < 0;
     if (!before && !after) return layout;
     let d = delta;
-    if (before) d = Math.max(d, -e.gaps[i]);
-    if (after) d = Math.min(d, e.gaps[i + 1]);
+    if (before) d = Math.max(d, -e.separators[i]);
+    if (after) d = Math.min(d, e.separators[i + 1]);
     const room = _room(layout, edge, fit);
     if (!before) d = Math.max(d, -room);
     if (!after) d = Math.min(d, room);
     const out = _copy(layout);
-    if (before) out[edge].gaps[i] += d;
-    if (after) out[edge].gaps[i + 1] -= d;
+    if (before) out[edge].separators[i] += d;
+    if (after) out[edge].separators[i + 1] -= d;
     return out;
 }
 
 // separator `k` of `edge` grows by `delta`; the stretching one gives or takes
 function resize(layout, edge, k, delta, fit) {
     const e = layout[edge];
-    if (k < 0 || k >= e.gaps.length || stretching(e.anchor, e.items.length).indexOf(k) >= 0) return layout;
+    if (k < 0 || k >= e.separators.length || stretching(e.anchor, e.items.length).indexOf(k) >= 0) return layout;
     const out = _copy(layout);
-    out[edge].gaps[k] = Math.max(0, e.gaps[k] + Math.min(delta, _room(layout, edge, fit)));
+    out[edge].separators[k] = Math.max(0, e.separators[k] + Math.min(delta, _room(layout, edge, fit)));
     return out;
 }
 
@@ -136,7 +136,7 @@ function swap(layout, id, dir) {
 }
 
 // drawer `id` to edge `to` ("" = off). It joins at the end away from the
-// anchor, JOIN_GAP from its neighbour, as far as there is room.
+// anchor, JOIN_SEPARATOR from its neighbour, as far as there is room.
 function send(layout, id, to, fit) {
     const from = edgeOf(layout, id);
     if (from === to) return layout;
@@ -146,9 +146,9 @@ function send(layout, id, to, fit) {
         const e = out[from];
         const i = e.items.indexOf(id);
         const st = stretching(e.anchor, e.items.length);
-        const a = e.gaps[i], b = e.gaps[i + 1];
+        const a = e.separators[i], b = e.separators[i + 1];
         e.items.splice(i, 1);
-        e.gaps.splice(i, 2, st.indexOf(i) >= 0 ? b : st.indexOf(i + 1) >= 0 ? a : a + b);
+        e.separators.splice(i, 2, st.indexOf(i) >= 0 ? b : st.indexOf(i + 1) >= 0 ? a : a + b);
     }
     if (!to) return out;
     const e = out[to];
@@ -156,13 +156,13 @@ function send(layout, id, to, fit) {
     if (n === 0) {
         // an empty edge's one separator becomes the distance from the anchor end
         e.items = [id];
-        e.gaps = [e.gaps[0], e.gaps[0]];
+        e.separators = [e.separators[0], e.separators[0]];
         return out;
     }
     const k = e.anchor === "end" ? 1 : n;
     if (e.anchor === "end") e.items.unshift(id); else e.items.push(id);
-    e.gaps.splice(k, 0, 0);
-    e.gaps[k] = Math.min(JOIN_GAP, _room(out, to, fit));
+    e.separators.splice(k, 0, 0);
+    e.separators[k] = Math.min(JOIN_SEPARATOR, _room(out, to, fit));
     return out;
 }
 
@@ -173,9 +173,25 @@ function setAnchor(layout, edge, anchor) {
     return out;
 }
 
+// ── geometry on screen ──
+
+// drawers stack on the left and right edges, sit side by side on the others
+function vertical(edge) { return edge === "left" || edge === "right"; }
+
+// how far toward the edge's end a shorter thing sits in a longer span
+function anchorShare(anchor) { return anchor === "start" ? 0 : anchor === "center" ? 0.5 : 1; }
+
 // a strip or panel of length `len` inside segment `seg`, at the anchor's end
 function span(seg, anchor, len) {
     const l = Math.min(len, seg.len);
-    const k = anchor === "start" ? 0 : anchor === "center" ? 0.5 : 1;
-    return { pos: seg.pos + (seg.len - l) * k, len: l };
+    return { pos: seg.pos + (seg.len - l) * anchorShare(anchor), len: l };
+}
+
+// the rectangle { x, y, w, h } in a w-by-h window of a box `len` long at
+// `pos` along `edge`, `size` deep, `from` px off the screen edge
+function box(edge, pos, len, from, size, w, h) {
+    if (edge === "left") return { x: from, y: pos, w: size, h: len };
+    if (edge === "right") return { x: w - from - size, y: pos, w: size, h: len };
+    if (edge === "top") return { x: pos, y: from, w: len, h: size };
+    return { x: pos, y: h - from - size, w: len, h: size };
 }

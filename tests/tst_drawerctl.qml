@@ -13,7 +13,7 @@ Item {
     QtObject {
         id: fakeSvc
         property var cfg: ({ todo: {} })
-        property var layout: ({ right: { anchor: "end", items: ["todo"], gaps: [24, 24] } })
+        property var layout: ({ right: { anchor: "end", items: ["todo"], separators: [24, 24] } })
         function edgeOf() { return "right"; }
         function commit() { top.commits++; }
         function closeKeyed() {}

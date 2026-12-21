@@ -8,7 +8,7 @@ import "../service/layout.js" as Layout
 TestCase {
     name: "Layout"
 
-    function edge(anchor, items, gaps) { return { anchor: anchor, items: items, gaps: gaps }; }
+    function edge(anchor, items, separators) { return { anchor: anchor, items: items, separators: separators }; }
     function at(seg, id) { return [seg[id].pos, seg[id].len]; }
     // every edge, empty unless given
     function layout(edges) {
@@ -34,15 +34,15 @@ TestCase {
         ];
     }
     function test_anchor_decides_which_separator_stretches(data) {
-        const seg = Layout.place(edge(data.anchor, ["a", "b"], [24, 8, 24]), [300, 200], 1000);
+        const seg = Layout.segments(edge(data.anchor, ["a", "b"], [24, 8, 24]), [300, 200], 1000);
         compare(at(seg, "a"), data.a);
         compare(at(seg, "b"), data.b);
     }
 
     // the value kept for the stretching separator plays no part
     function test_stretching_separator_value_is_ignored() {
-        const one = Layout.place(edge("end", ["a"], [24, 40]), [300], 1000);
-        const two = Layout.place(edge("end", ["a"], [500, 40]), [300], 1000);
+        const one = Layout.segments(edge("end", ["a"], [24, 40]), [300], 1000);
+        const two = Layout.segments(edge("end", ["a"], [500, 40]), [300], 1000);
         compare(at(two, "a"), at(one, "a"));
     }
 
@@ -55,8 +55,8 @@ TestCase {
     }
     function test_growth_moves_only_drawers_beyond_it(data) {
         const e = edge(data.anchor, ["a", "b"], [24, 8, 24]);
-        const before = Layout.place(e, [300, 200], 1000);
-        const after = Layout.place(e, data.fixed === "b" ? [450, 200] : [300, 350], 1000);
+        const before = Layout.segments(e, [300, 200], 1000);
+        const after = Layout.segments(e, data.fixed === "b" ? [450, 200] : [300, 350], 1000);
         compare(at(after, data.fixed), at(before, data.fixed));
     }
 
@@ -69,7 +69,7 @@ TestCase {
         ];
     }
     function test_too_long_shrinks_separators_first_then_drawers(data) {
-        const seg = Layout.place(edge("start", ["a", "b"], [24, 8, 999]), [300, 200], data.length);
+        const seg = Layout.segments(edge("start", ["a", "b"], [24, 8, 999]), [300, 200], data.length);
         compare(at(seg, "a"), data.a);
         compare(at(seg, "b"), data.b);
     }
@@ -88,22 +88,22 @@ TestCase {
     function test_normalize(data) {
         const out = Layout.normalize(data.stored, ["a", "b", "c"]);
         for (const e of ["top", "right", "left"]) if (data[e]) compare(out[e].items, data[e], e);
-        for (const e of Layout.EDGES) compare(out[e].gaps.length, out[e].items.length + 1, e);
+        for (const e of Layout.EDGES) compare(out[e].separators.length, out[e].items.length + 1, e);
         compare(Layout.edgeOf(out, "c"), "");
     }
 
     function test_normalize_repairs_what_a_hand_edit_breaks() {
-        const out = Layout.normalize({ right: { anchor: "sideways", items: ["a", "b"], gaps: [24, "x", -5] } }, ["a", "b"]);
+        const out = Layout.normalize({ right: { anchor: "sideways", items: ["a", "b"], separators: [24, "x", -5] } }, ["a", "b"]);
         compare(out.right.anchor, "end");
-        compare(out.right.gaps, [24, 0, 0]);
+        compare(out.right.separators, [24, 0, 0]);
     }
 
     // ── move a drawer: its two separators trade, nothing else moves ──
     function test_move_trades_neighbouring_separators() {
         const l = layout({ right: edge("end", ["a", "b", "c"], [24, 40, 40, 24]) });
         const out = Layout.move(l, "b", 16, fit(100));
-        compare(out.right.gaps, [24, 56, 24, 24]);
-        const before = Layout.place(l.right, [100, 100, 100], 1000), after = Layout.place(out.right, [100, 100, 100], 1000);
+        compare(out.right.separators, [24, 56, 24, 24]);
+        const before = Layout.segments(l.right, [100, 100, 100], 1000), after = Layout.segments(out.right, [100, 100, 100], 1000);
         compare(at(after, "a"), at(before, "a"));
         compare(at(after, "c"), at(before, "c"));
         compare(after.b.pos, before.b.pos + 16);
@@ -111,13 +111,13 @@ TestCase {
 
     function test_move_stops_at_a_neighbour() {
         const l = layout({ right: edge("end", ["a", "b", "c"], [24, 40, 10, 24]) });
-        compare(Layout.move(l, "b", 50, fit(100)).right.gaps, [24, 50, 0, 24]);
+        compare(Layout.move(l, "b", 50, fit(100)).right.separators, [24, 50, 0, 24]);
     }
 
     // next to the stretching separator only the other one changes
     function test_move_beside_the_stretching_separator() {
         const l = layout({ right: edge("end", ["a", "b"], [24, 8, 24]) });
-        compare(Layout.move(l, "a", -30, fit(100)).right.gaps, [24, 38, 24]);
+        compare(Layout.move(l, "a", -30, fit(100)).right.separators, [24, 38, 24]);
     }
 
     // separators can't grow past what fits with every drawer at its largest
@@ -125,21 +125,21 @@ TestCase {
         // max 300 each: 1000 - 600 = 400 for set separators; 8 + 300 set now
         // (the first one stretches)
         const l = layout({ right: edge("end", ["a", "b"], [24, 8, 300]) });
-        compare(Layout.move(l, "a", -200, fit(300)).right.gaps, [24, 100, 300]);
+        compare(Layout.move(l, "a", -200, fit(300)).right.separators, [24, 100, 300]);
     }
 
     // ── resize a separator: the stretching one gives or takes ──
     function test_resize_data() {
         return [
-            { tag: "grows", gap: 1, by: 16, gaps: [24, 24, 24] },
-            { tag: "never below 0", gap: 2, by: -100, gaps: [24, 8, 0] },
-            { tag: "limited by drawers at their largest", gap: 2, by: 1000, gaps: [24, 8, 392] }, // 1000 - 600 - 8
-            { tag: "the stretching one can't be set", gap: 0, by: 50, gaps: [24, 8, 24] },
+            { tag: "grows", at: 1, by: 16, separators: [24, 24, 24] },
+            { tag: "never below 0", at: 2, by: -100, separators: [24, 8, 0] },
+            { tag: "limited by drawers at their largest", at: 2, by: 1000, separators: [24, 8, 392] }, // 1000 - 600 - 8
+            { tag: "the stretching one can't be set", at: 0, by: 50, separators: [24, 8, 24] },
         ];
     }
     function test_resize(data) {
         const l = layout({ right: edge("end", ["a", "b"], [24, 8, 24]) });
-        compare(Layout.resize(l, "right", data.gap, data.by, fit(300)).right.gaps, data.gaps);
+        compare(Layout.resize(l, "right", data.at, data.by, fit(300)).right.separators, data.separators);
     }
 
     // ── swap with a neighbour ──
@@ -147,23 +147,23 @@ TestCase {
         const l = layout({ left: edge("start", ["a", "b", "c"], [8, 16, 32, 0]) });
         const out = Layout.swap(l, "b", 1);
         compare(out.left.items, ["a", "c", "b"]);
-        compare(out.left.gaps, [8, 16, 32, 0]);
+        compare(out.left.separators, [8, 16, 32, 0]);
         compare(Layout.swap(l, "a", -1).left.items, ["a", "b", "c"]);
     }
 
     // ── send to another edge, or off ──
     function test_send_joins_the_end_away_from_the_anchor_data() {
         return [
-            { tag: "end anchor: first", anchor: "end", items: ["c", "a"], gaps: [24, 8, 24] },
-            { tag: "start anchor: last", anchor: "start", items: ["a", "c"], gaps: [24, 8, 24] },
-            { tag: "center: last", anchor: "center", items: ["a", "c"], gaps: [24, 8, 24] },
+            { tag: "end anchor: first", anchor: "end", items: ["c", "a"], separators: [24, 8, 24] },
+            { tag: "start anchor: last", anchor: "start", items: ["a", "c"], separators: [24, 8, 24] },
+            { tag: "center: last", anchor: "center", items: ["a", "c"], separators: [24, 8, 24] },
         ];
     }
     function test_send_joins_the_end_away_from_the_anchor(data) {
         const l = layout({ top: edge(data.anchor, ["a"], [24, 24]), right: edge("end", ["c"], [24, 24]) });
         const out = Layout.send(l, "c", "top", fit(100));
         compare(out.top.items, data.items);
-        compare(out.top.gaps, data.gaps);
+        compare(out.top.separators, data.separators);
         compare(out.right.items, []);
         compare(Layout.edgeOf(out, "c"), "top");
     }
@@ -173,7 +173,7 @@ TestCase {
         const l = layout({ right: edge("end", ["a"], [24, 24]), bottom: edge("end", [], [40]) });
         const out = Layout.send(l, "a", "bottom", fit(100));
         compare(out.bottom.items, ["a"]);
-        compare(Layout.place(out.bottom, [100], 1000).a.pos, 860);  // 1000 - 40 - 100
+        compare(Layout.segments(out.bottom, [100], 1000).a.pos, 860);  // 1000 - 40 - 100
     }
 
     // leaving an edge keeps the drawers on its anchor side where they were
@@ -188,17 +188,17 @@ TestCase {
         const l = layout({ right: edge(data.anchor, ["a", "b", "c"], [24, 8, 16, 24]) });
         const out = Layout.send(l, data.leaves, "", fit(100));
         compare(Layout.edgeOf(out, data.leaves), "");
-        compare(out.right.gaps.length, 3);
+        compare(out.right.separators.length, 3);
         const sizes = items => items.map(() => 100);
-        compare(at(Layout.place(out.right, sizes(out.right.items), 1000), data.still),
-                at(Layout.place(l.right, sizes(l.right.items), 1000), data.still));
+        compare(at(Layout.segments(out.right, sizes(out.right.items), 1000), data.still),
+                at(Layout.segments(l.right, sizes(l.right.items), 1000), data.still));
     }
 
     // an edge left empty keeps its distance from the anchor end for the next
     function test_an_emptied_edge_keeps_its_distance_from_the_anchor() {
         const l = layout({ right: edge("end", ["a"], [24, 40]) });
         const out = Layout.send(Layout.send(l, "a", "", fit(100)), "a", "right", fit(100));
-        compare(Layout.place(out.right, [100], 1000).a.pos, 860);  // 1000 - 40 - 100
+        compare(Layout.segments(out.right, [100], 1000).a.pos, 860);  // 1000 - 40 - 100
     }
 
     // a drawer arriving where there is no room gets no separator to spare
@@ -206,7 +206,7 @@ TestCase {
         const l = layout({ right: edge("end", ["a", "b"], [24, 8, 300]), left: edge("end", ["c"], [24, 24]) });
         const out = Layout.send(l, "c", "right", fit(300));     // 900 of drawers, 308 set already
         compare(out.right.items, ["c", "a", "b"]);
-        compare(out.right.gaps, [24, 0, 8, 300]);
+        compare(out.right.separators, [24, 0, 8, 300]);
     }
 
     // a drawer sent to its own edge stays put
@@ -228,13 +228,13 @@ TestCase {
             case 0: l = Layout.send(l, id, targets[rnd(5)], fit(250)); break;
             case 1: if (e) l = Layout.move(l, id, rnd(81) - 40, fit(250)); break;
             case 2: if (e) l = Layout.swap(l, id, rnd(2) ? 1 : -1); break;
-            case 3: if (e) l = Layout.resize(l, e, rnd(l[e].gaps.length), rnd(81) - 40, fit(250)); break;
+            case 3: if (e) l = Layout.resize(l, e, rnd(l[e].separators.length), rnd(81) - 40, fit(250)); break;
             case 4: l = Layout.setAnchor(l, Layout.EDGES[rnd(4)], ["start", "center", "end"][rnd(3)]); break;
             }
             const seen = [];
             for (const x of Layout.EDGES) {
-                compare(l[x].gaps.length, l[x].items.length + 1, "step " + i);
-                for (const g of l[x].gaps) verify(g >= 0, "step " + i + ": negative separator");
+                compare(l[x].separators.length, l[x].items.length + 1, "step " + i);
+                for (const g of l[x].separators) verify(g >= 0, "step " + i + ": negative separator");
                 seen.push(...l[x].items);
             }
             compare(seen.length, new Set(seen).size, "step " + i + ": " + JSON.stringify(l));

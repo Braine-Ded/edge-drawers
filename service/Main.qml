@@ -42,7 +42,9 @@ Item {
 
     // ── settings ──
     readonly property var defaults: ({
-        layout: { right: { anchor: "end", items: ["system", "todo"], gaps: [24, 8, 24] } },
+        // the first layout. A drawer added later stays out of it, so it
+        // starts off for everyone.
+        layout: { right: { anchor: "end", items: ["system", "todo"], separators: [24, 8, 24] } },
         drawers: {
             todo: {
                 gap: 8, width: 360, maxRows: 10, radius: 16, opacity: 96, fontSize: 13, accentBorder: false,
@@ -87,10 +89,10 @@ Item {
     }
     function commit() {
         if (!svc.isLeader && Leader.owner) { Leader.owner.commit(); return; }
-        // no settings (being built, or torn down): a write now would replace
-        // each edited drawer's object with just the edits. Installs are seeded
-        // with defaults, so a live service always has some.
-        if (Object.keys(svc.stored).length === 0) return;
+        // no pluginApi yet (being built): the stored copy is not known, and a
+        // write now would replace each edited drawer's object with just the
+        // edits. The Arrange view saves once, when it is left.
+        if (!svc.pluginApi || svc.arrangeScreen !== "") return;
         if (writer.running) { svc.again = true; return; }
         const out = Settings.changes(svc.stored, svc.pending);
         if (Object.keys(out).length === 0) return;
@@ -109,15 +111,15 @@ Item {
     function edgeOf(id) { return Layout.edgeOf(svc.layout, id); }
     function setLayout(l) { svc.set("layout", l); }
     // each drawer's segment on `edge`, `length` px long
-    function segments(edge, length) {
+    function segmentsOn(edge, length) {
         const e = svc.layout[edge];
-        return Layout.place(e, e.items.map(id => svc.drawer(id).length(edge)), length);
+        return Layout.segments(e, e.items.map(id => svc.drawer(id).length(edge)), length);
     }
     // how far edits may go on a screen of the given size (see layout.js)
     function fit(w, h) {
         const f = { length: {}, max: {} };
         for (const e of Layout.EDGES) {
-            f.length[e] = e === "top" || e === "bottom" ? w : h;
+            f.length[e] = Layout.vertical(e) ? h : w;
             f.max[e] = {};
             for (const d of svc.drawers) f.max[e][d.drawerId] = d.maxLength(e);
         }
@@ -175,7 +177,7 @@ Item {
                     delegate: Loader {
                         id: slot
                         required property var modelData
-                        active: slot.modelData.enabled
+                        active: slot.modelData.isOn
                         sourceComponent: Component {
                             Variants {
                                 model: Quickshell.screens

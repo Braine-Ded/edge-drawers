@@ -36,10 +36,7 @@ PanelWindow {
 
     // ── which edge ──
     readonly property string edge: win.ctl.edge
-    // stacked on the left and right edges, side by side on the top and bottom
-    readonly property bool vertical: win.edge === "left" || win.edge === "right"
-    // the screen edge is at the far end of its axis (right, bottom)
-    readonly property bool far: win.edge === "right" || win.edge === "bottom"
+    readonly property bool vertical: Layout.vertical(win.edge)
 
     anchors { top: win.edge !== "bottom"; bottom: win.edge !== "top"; left: win.edge !== "right"; right: win.edge !== "left" }
     implicitWidth: win.vertical ? win.room : 1
@@ -71,23 +68,17 @@ PanelWindow {
     readonly property real room: (win.vertical ? win.cfg.width : Math.max(win.liveH, win.maxH)) + win.cfg.gap + 24
     readonly property real length: win.vertical ? win.height : win.width
     readonly property var seg: {
-        const s = win.svc.segments(win.edge, win.length)[win.ctl.drawerId];
+        const s = win.svc.segmentsOn(win.edge, win.length)[win.ctl.drawerId];
         return s ? s : { pos: 0, len: win.ctl.length(win.edge) };
     }
     // the panel fills its segment; on a side edge a taller page (settings)
     // grows away from the anchor, over its neighbour, only while open
     readonly property var panelSpan: {
         const len = Math.min(win.seg.len + (win.vertical ? Math.max(0, win.liveH - win.restH) : 0), win.length);
-        const k = win.ctl.anchor === "start" ? 0 : win.ctl.anchor === "center" ? 0.5 : 1;
-        const pos = win.seg.pos + (win.seg.len - len) * k;
+        const pos = win.seg.pos + (win.seg.len - len) * Layout.anchorShare(win.ctl.anchor);
         return { pos: Math.max(0, Math.min(pos, win.length - len)), len: len };
     }
-    // a box `len` long at `pos` along the edge, `size` deep at `from` px
-    // off the screen edge
-    function box(pos, len, from, size) {
-        const at = win.far ? (win.vertical ? win.width : win.height) - from - size : from;
-        return win.vertical ? { x: at, y: pos, w: size, h: len } : { x: pos, y: at, w: len, h: size };
-    }
+    function box(pos, len, from, size) { return Layout.box(win.edge, pos, len, from, size, win.width, win.height); }
 
     // ── edge strip ──
     // the visible handle; while it is on, it is also the whole trigger zone
@@ -206,12 +197,22 @@ PanelWindow {
             anchors.margins: win.pad
             focus: true
             Keys.onEscapePressed: win.ctl.close()
+            // a body squeezed by a full edge scrolls
+            Flickable {
+                id: scroller
+                anchors.fill: parent
+                contentHeight: body.height
+                interactive: body.height > scroller.height
+                boundsBehavior: Flickable.StopAtBounds
+                clip: true
             Loader {
                 id: body
-                anchors.fill: parent
+                width: scroller.width
+                height: Math.max(scroller.height, body.item ? body.item.implicitHeight : 0)
                 focus: true
                 sourceComponent: win.ctl.body
                 onLoaded: body.item.live = Qt.binding(() => win.shown)
+            }
             }
         }
     }

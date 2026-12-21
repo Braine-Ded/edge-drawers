@@ -1,5 +1,6 @@
 import QtQuick
 import "leader.js" as Leader
+import "layout.js" as Layout
 
 // One drawer's state and settings, as its window and views see them. Main.qml
 // owns one per drawer.
@@ -15,9 +16,9 @@ QtObject {
     // where it sits: its edge ("" = off), that edge's anchor, and how many
     // drawers share the edge
     readonly property string edge: ctl.svc.edgeOf(ctl.drawerId)
-    readonly property bool enabled: ctl.edge !== ""
-    readonly property string anchor: ctl.enabled ? ctl.svc.layout[ctl.edge].anchor : "end"
-    readonly property int count: ctl.enabled ? ctl.svc.layout[ctl.edge].items.length : 0
+    readonly property bool isOn: ctl.edge !== ""
+    readonly property string anchor: ctl.isOn ? ctl.svc.layout[ctl.edge].anchor : "end"
+    readonly property int count: ctl.isOn ? ctl.svc.layout[ctl.edge].items.length : 0
     function arrange() { ctl.svc.arrange(); }
     function set(key, value) { ctl.svc.set(ctl.drawerId + "/" + key, value); }
     function resetSettings() {
@@ -32,8 +33,8 @@ QtObject {
     property real maxH: 200
     // its length along an edge: its height on the left and right, its width
     // on the top and bottom
-    function length(edge) { return edge === "left" || edge === "right" ? ctl.restH : ctl.cfg.width; }
-    function maxLength(edge) { return edge === "left" || edge === "right" ? ctl.maxH : ctl.cfg.width; }
+    function length(edge) { return Layout.vertical(edge) ? ctl.restH : ctl.cfg.width; }
+    function maxLength(edge) { return Layout.vertical(edge) ? ctl.maxH : ctl.cfg.width; }
 
     // "" closed | hover | pinned | key
     property string mode: Leader.drawer(ctl.drawerId).mode

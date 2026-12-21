@@ -12,9 +12,9 @@ FocusScope {
     required property var ctl
     required property var cfg
     readonly property real fs: root.cfg.fontSize
-    // which drawer-specific sections apply: decided by the settings it has
-    readonly property bool isTodo: "sort" in root.cfg
-    readonly property bool isSystem: "showCpu" in root.cfg
+    // the drawer's own sections
+    readonly property bool isTodo: root.ctl.drawerId === "todo"
+    readonly property bool isSystem: root.ctl.drawerId === "system"
 
     function resetAll() { root.ctl.resetSettings(); }
 
@@ -281,7 +281,7 @@ FocusScope {
 
             Heading { text: "Look" }
             Stepper { label: "Width"; value: root.cfg.width; from: 260; to: 720; step: 20; suffix: " px"; onPick: v => root.ctl.set("width", v) }
-            Stepper { visible: "maxRows" in root.cfg; label: "Visible rows"; value: root.cfg.maxRows || 0; from: 3; to: 30; step: 1; onPick: v => root.ctl.set("maxRows", v) }
+            Stepper { visible: root.isTodo; label: "Visible rows"; value: root.cfg.maxRows || 0; from: 3; to: 30; step: 1; onPick: v => root.ctl.set("maxRows", v) }
             Stepper { label: "Corner roundness"; value: root.cfg.radius; from: 0; to: 40; step: 2; suffix: " px"; onPick: v => root.ctl.set("radius", v) }
             Stepper { label: "Opacity"; value: root.cfg.opacity; from: 40; to: 100; step: 5; suffix: "%"; onPick: v => root.ctl.set("opacity", v) }
             Stepper { label: "Text size"; value: root.cfg.fontSize; from: 10; to: 20; step: 1; suffix: " px"; onPick: v => root.ctl.set("fontSize", v) }

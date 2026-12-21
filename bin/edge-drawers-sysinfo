@@ -42,14 +42,20 @@ for d in /sys/bus/pci/devices/*; do
     0x10de)
         s=$(cat "$d/power/runtime_status" 2>/dev/null)
         line=""
-        if [ "$s" = active ] && command -v nvidia-smi > /dev/null; then
+        # suspended or suspending: asleep, leave it be. "unsupported" means
+        # no runtime power management, so the GPU is always on.
+        if [ "$s" != suspended ] && [ "$s" != suspending ] && command -v nvidia-smi > /dev/null; then
             line=$(nvidia-smi --id="${d##*/}" --query-gpu=utilization.gpu,temperature.gpu \
                 --format=csv,noheader,nounits 2>/dev/null | head -n 1)
         fi
         echo "nvidia|${s:-unknown}|$line" ;;
     0x1002)
+        # only a GPU that reports usage gets a row; a sleeping one is not read
+        [ -r "$d/gpu_busy_percent" ] || continue
+        s=$(cat "$d/power/runtime_status" 2>/dev/null)
+        if [ "$s" = suspended ] || [ "$s" = suspending ]; then echo "amd|$s|"; continue; fi
         t=$(cat "$d"/hwmon/hwmon*/temp1_input 2>/dev/null | head -n 1)
-        echo "amd|active|$(cat "$d/gpu_busy_percent" 2>/dev/null), ${t:+$((t / 1000))}" ;;
+        echo "amd|${s:-active}|$(< "$d/gpu_busy_percent"), ${t:+$((t / 1000))}" ;;
     esac
 done
 echo "@end"

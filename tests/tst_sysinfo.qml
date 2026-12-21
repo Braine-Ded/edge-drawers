@@ -156,4 +156,23 @@ TestCase {
         compare(r.cpu, null);
         compare(r.down, null);
     }
+
+    // runtime power management off ("unsupported") means always on, not asleep
+    function test_gpu_power_states_data() {
+        return [
+            { tag: "suspended", status: "suspended", want: "asleep" },
+            { tag: "suspending", status: "suspending", want: "asleep" },
+            { tag: "active", status: "active", want: "awake" },
+            { tag: "no runtime power management", status: "unsupported", want: "awake" },
+        ];
+    }
+    function test_gpu_power_states(data) {
+        compare(snap({ gpu: "nvidia|" + data.status + "|5, 40" }).gpu.state, data.want);
+    }
+
+    // network shares, FUSE mounts and zram are not disks
+    function test_only_block_devices_are_disks() {
+        const s = snap({ df: "/dev/nvme0n1p2 ext4 100 40 /\nserver:/share nfs4 900 100 /mnt/nas\nsshfs#me@host: fuse.sshfs 900 100 /mnt/ssh\n/dev/zram1 ext4 50 1 /tmp/z" });
+        compare(s.disks.map(d => d.mount).join(" "), "/");
+    }
 }

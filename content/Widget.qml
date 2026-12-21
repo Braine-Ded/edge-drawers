@@ -27,6 +27,7 @@ Item {
     // what the todo views drive here: a page switch and a close
     QtObject {
         id: shim
+        readonly property string drawerId: "todo"
         property string mode: "key"
         property string page: "list"
         onPageChanged: if (page !== "settings" && root.service) root.service.commit()

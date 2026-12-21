@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell.Io
 import Ryoku.PluginKit.Singletons
 import "sysinfo.js" as Sys
+import "leader.js" as Leader
 
 // The system drawer's content: the machine at a glance, or its settings.
 // It reads only while showing (`live`), once a second, through
@@ -30,6 +31,25 @@ FocusScope {
     property var upHist: []
     function push(list, v) { return list.concat([v === null ? 0 : v]).slice(-60); }
 
+    // which hardware there is, so the drawer's tallest height (its segment on
+    // a shared edge) is known before any reading and does not change as
+    // readings arrive. Learnt once per shell with one script run at load,
+    // then kept up to date by live readings.
+    property var shape: Leader.state.sysShape || null
+    function shapeOf(s) { return { gpu: s.gpu !== null, battery: s.battery !== null, disks: s.disks.length, net: s.net !== null }; }
+    function learn(s) {
+        const next = body.shapeOf(s);
+        if (JSON.stringify(next) === JSON.stringify(body.shape)) return;
+        body.shape = next;
+        Leader.state.sysShape = next;
+    }
+    Process {
+        id: probe
+        command: [body.script]
+        running: body.shape === null
+        stdout: StdioCollector { onStreamFinished: body.learn(Sys.parse(this.text)) }
+    }
+
     readonly property string script: decodeURIComponent(Qt.resolvedUrl("../bin/edge-drawers-sysinfo").toString().replace(/^file:\/\//, ""))
     Process {
         id: reader
@@ -41,6 +61,7 @@ FocusScope {
                 body.rates = Sys.diff(body.prev, s);
                 body.prev = s;
                 body.snap = s;
+                body.learn(s);
                 if (body.rates.cpu !== null) {
                     body.cpuHist = body.push(body.cpuHist, body.rates.cpu);
                     body.gpuHist = body.push(body.gpuHist, s.gpu ? s.gpu.usage : null);
@@ -80,11 +101,14 @@ FocusScope {
 
     // which rows show: switched on, and with hardware behind them
     readonly property var s: body.snap
-    readonly property bool showGpu: body.cfg.showGpu && body.s !== null && body.s.gpu !== null
-    readonly property bool showBattery: body.cfg.showBattery && body.s !== null && body.s.battery !== null
+    readonly property var hw: body.shape || { gpu: false, battery: false, disks: 0, net: false }
+    readonly property bool showGpu: body.cfg.showGpu && body.hw.gpu
+    readonly property bool showBattery: body.cfg.showBattery && body.hw.battery
+    readonly property bool showNet: body.cfg.showNet && body.hw.net
     readonly property var disks: body.cfg.showDisks && body.s ? body.s.disks : []
+    readonly property int diskRows: body.cfg.showDisks ? body.hw.disks : 0
     readonly property int rowCount: (body.cfg.showCpu ? 1 : 0) + (body.showGpu ? 1 : 0) + (body.cfg.showMem ? 1 : 0)
-        + body.disks.length + (body.cfg.showNet ? 1 : 0) + (body.showBattery ? 1 : 0)
+        + body.diskRows + (body.showNet ? 1 : 0) + (body.showBattery ? 1 : 0)
         + (body.cfg.showTop ? 4 : 0)
 
     implicitHeight: body.ctl.page === "settings" ? Math.max(listCol.implicitHeight, header.height + 8 + 5 * body.rowH)
@@ -168,7 +192,8 @@ FocusScope {
             color: parent.part > 0.9 ? Theme.bright : Theme.accent
         }
     }
-    component Row3: Item {
+    // a reading: label, a graph or bar in the middle, value and extra on the right
+    component ReadingRow: Item {
         id: r
         property string label: ""
         property string value: ""
@@ -223,21 +248,21 @@ FocusScope {
             }
         }
 
-        Row3 {
+        ReadingRow {
             visible: body.cfg.showCpu
             label: "CPU"
             value: body.pct(body.rates.cpu)
             extra: body.s ? body.deg(body.s.cpuTemp) : ""
             Spark { values: body.cpuHist }
         }
-        Row3 {
+        ReadingRow {
             visible: body.showGpu
             label: "GPU"
             value: !body.s || !body.s.gpu ? "" : body.s.gpu.state === "asleep" ? "asleep" : body.pct(body.s.gpu.usage)
             extra: body.s && body.s.gpu ? body.deg(body.s.gpu.temp) : ""
             Spark { values: body.gpuHist }
         }
-        Row3 {
+        ReadingRow {
             visible: body.cfg.showMem
             label: "RAM"
             value: body.s && body.s.mem ? body.bytes(body.s.mem.total - body.s.mem.avail) + " / " + body.bytes(body.s.mem.total) : "–"
@@ -245,7 +270,7 @@ FocusScope {
         }
         Repeater {
             model: body.disks
-            delegate: Row3 {
+            delegate: ReadingRow {
                 id: dr
                 required property var modelData
                 label: dr.modelData.mount === "/" ? "Disk /" : dr.modelData.mount
@@ -253,14 +278,14 @@ FocusScope {
                 Bar { anchors.verticalCenter: parent.verticalCenter; part: dr.modelData.used / dr.modelData.size }
             }
         }
-        Row3 {
-            visible: body.cfg.showNet
+        ReadingRow {
+            visible: body.showNet
             label: "Network"
             value: body.rates.down === null ? "–" : "↓ " + body.bytes(body.rates.down) + "/s"
             extra: body.rates.up === null ? "" : "↑ " + body.bytes(body.rates.up) + "/s"
             Spark { values: body.downHist; second: body.upHist; peak: 0 }
         }
-        Row3 {
+        ReadingRow {
             id: bat
             visible: body.showBattery
             readonly property var b: body.s ? body.s.battery : null

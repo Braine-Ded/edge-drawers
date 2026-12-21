@@ -92,8 +92,11 @@ The plugin's framePopout placement is the centred quick view.
 
 - While the system drawer is open, runs its own `bin/edge-drawers-sysinfo`
   once a second. That script reads `/proc` and `/sys` (CPU, memory, network,
-  processes, battery, sensors), runs `df` for disk use, and runs `nvidia-smi`
-  only when the NVIDIA GPU is already awake.
+  processes, battery, sensors) with `cat`, `grep`, `head` and `getconf`, runs
+  `df` for disk use, and runs `nvidia-smi` (optional; only on NVIDIA machines)
+  only when the GPU is already awake. It also runs once when the shell loads,
+  to learn which hardware there is, so the drawer's size on the edge is known
+  before it first opens.
 - Runs `mkdir -p` once for its state folder, `cp` to back up a damaged task
   file, `ryoku-plugins-place edge-drawers settings <json>` to save settings,
   and `ryoku-shell plugin edge-drawers` to close the centred view.

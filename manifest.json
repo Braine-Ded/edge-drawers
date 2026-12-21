@@ -47,10 +47,16 @@
   },
   "dependencies": {
     "commands": [
+      "cat",
       "cp",
+      "df",
+      "getconf",
+      "grep",
+      "head",
       "mkdir",
       "ryoku-plugins-place",
-      "ryoku-shell"
+      "ryoku-shell",
+      "tail"
     ]
   },
   "metadata": {

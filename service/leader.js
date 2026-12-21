@@ -5,8 +5,9 @@
 var owner = null;
 // survives the service being rebuilt (Ryoku rebuilds plugin services when
 // plugins.json changes): each drawer's open state, unsaved setting edits, the
-// todo list's notice and its undo history
-var state = { drawers: {}, pending: {}, notice: "", undo: [] };
+// todo list's notice and its undo history, and the hardware the system
+// drawer found
+var state = { drawers: {}, pending: {}, notice: "", undo: [], sysShape: null };
 function drawer(id) {
     if (!state.drawers[id]) state.drawers[id] = { mode: "", page: "list", openScreen: "" };
     return state.drawers[id];

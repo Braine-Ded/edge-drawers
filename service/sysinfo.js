@@ -65,7 +65,8 @@ function _procs(sec, page) {
     return out;
 }
 
-// one row per device, at its shortest mount; boot partitions left out
+// one row per block device, at its shortest mount; boot partitions, network
+// shares, FUSE mounts, zram and loop devices left out
 function _disks(sec) {
     if (!sec) return [];
     const byDev = {};
@@ -75,7 +76,7 @@ function _disks(sec) {
         const mount = f.slice(4).join(" ");
         if (mount === "/boot" || mount.indexOf("/boot/") === 0 || mount === "/efi") continue;
         const d = { dev: f[0], size: Number(f[2]) || 0, used: Number(f[3]) || 0, mount: mount };
-        if (d.size <= 0) continue;
+        if (d.size <= 0 || d.dev.indexOf("/dev/") !== 0 || /^\/dev\/(zram|loop)/.test(d.dev)) continue;
         if (!byDev[d.dev] || d.mount.length < byDev[d.dev].mount.length) byDev[d.dev] = d;
     }
     return Object.keys(byDev).map(k => byDev[k]).sort((a, b) => a.mount.length - b.mount.length || (a.mount < b.mount ? -1 : 1));
@@ -117,7 +118,8 @@ function _gpu(sec) {
     if (!sec || sec.lines.length === 0) return null;
     const f = sec.lines[0].split("|");
     const nums = (f[2] || "").split(",").map(v => v.trim() === "" ? null : _num(v.trim()));
-    const awake = f[1] === "active";
+    // runtime power management off ("unsupported") means the GPU is always on
+    const awake = f[1] !== "suspended" && f[1] !== "suspending";
     return {
         kind: f[0],
         state: awake ? "awake" : "asleep",

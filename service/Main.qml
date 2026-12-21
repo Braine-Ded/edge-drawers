@@ -73,7 +73,10 @@ Item {
     // reloads, which drops the edits it now carries
     property var pending: Leader.state.pending
     onPendingChanged: Leader.state.pending = svc.pending
+    // Ryoku loads one service per monitor; only the leader keeps the unsaved
+    // edits, so a copy that is not drawing can't write a stale set back
     onStoredChanged: {
+        if (!svc.isLeader) return;
         const left = Settings.settle(svc.stored, svc.pending);
         if (Object.keys(left).length !== Object.keys(svc.pending).length) svc.pending = left;
     }
@@ -82,19 +85,30 @@ Item {
     // Edits apply live and are saved by commit(), when a settings page is left
     // or a drawer closes: saving rewrites plugins.json, which makes Ryoku
     // rebuild this service.
+    // The quick view may talk to any monitor's copy: edits and saves go to
+    // the leader's.
     function set(key, value) {
+        if (!svc.isLeader && Leader.owner) { Leader.owner.set(key, value); return; }
         const p = Object.assign({}, svc.pending); p[key] = value; svc.pending = p;
     }
     function commit() {
-        // no settings yet (being built, or torn down): a write now would
-        // replace each edited drawer's object with just the edits
-        if (!svc.pluginApi || Object.keys(svc.stored).length === 0) return;
+        if (!svc.isLeader && Leader.owner) { Leader.owner.commit(); return; }
+        // no settings (being built, or torn down): a write now would replace
+        // each edited drawer's object with just the edits. Installs are seeded
+        // with defaults, so a live service always has some.
+        if (Object.keys(svc.stored).length === 0) return;
+        if (writer.running) { svc.again = true; return; }
         const out = Settings.changes(svc.stored, svc.pending);
-        if (Object.keys(out).length === 0 || writer.running) return;
+        if (Object.keys(out).length === 0) return;
         writer.command = ["ryoku-plugins-place", "edge-drawers", "settings", JSON.stringify(out)];
         writer.running = true;
     }
-    Process { id: writer }
+    // a save asked for while one is being written runs after it
+    property bool again: false
+    Process {
+        id: writer
+        onExited: if (svc.again) { svc.again = false; svc.commit(); }
+    }
 
     // ── layout ──
     // the segment of one edge each enabled drawer on it owns, on a screen of

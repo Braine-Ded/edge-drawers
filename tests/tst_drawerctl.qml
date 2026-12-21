@@ -49,13 +49,23 @@ Item {
         function test_leaving_settings_saves() {
             const o = host.createObject(top); top.commits = 0;
             o.ctl.page = "settings"; compare(top.commits, 0);
-            o.ctl.page = "list"; verify(top.commits >= 1);
+            o.ctl.page = "list"; compare(top.commits, 1);
             o.destroy();
         }
         function test_closing_saves() {
             const o = host.createObject(top);
             o.ctl.open("", "pinned"); top.commits = 0;
-            o.ctl.close(); verify(top.commits >= 1);
+            o.ctl.close(); compare(top.commits, 1);
+            o.destroy();
+        }
+    
+        // rebuilt while its settings page was open: leaving it still saves
+        function test_rebuilt_on_settings_saves_when_leaving() {
+            Leader.drawer("todo").mode = "key";
+            Leader.drawer("todo").page = "settings";
+            const o = host.createObject(top);
+            o.ctl.page = "list"; compare(top.commits, 1);
+            o.ctl.close(); compare(top.commits, 2);
             o.destroy();
         }
     }

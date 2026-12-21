@@ -44,10 +44,10 @@ Item {
     // ── settings ──
     readonly property var defaults: ({
         org: {
-            todoOn: true, todoEdge: "right", todoOrder: 2,
-            systemOn: true, systemEdge: "right", systemOrder: 1,
-            rightAnchor: "bottom", rightOffset: 24, rightSpacing: 8,
-            leftAnchor: "bottom", leftOffset: 24, leftSpacing: 8
+            todoOn: true, todoEdge: "right",
+            systemOn: true, systemEdge: "right",
+            rightOrder: "system,todo", rightAnchor: "bottom", rightOffset: 24, rightSpacing: 8,
+            leftOrder: "system,todo", leftAnchor: "bottom", leftOffset: 24, leftSpacing: 8
         },
         drawers: {
             todo: {
@@ -113,13 +113,19 @@ Item {
     // ── layout ──
     // the segment of one edge each enabled drawer on it owns, on a screen of
     // height screenH
-    function enabledOn(edge) { return svc.drawers.filter(d => d.enabled && d.place.edge === edge); }
+    function enabledOn(edge) { return svc.drawers.filter(d => d.enabled && svc.cfg.org[d.drawerId + "Edge"] === edge); }
+    // the enabled drawers on an edge, top to bottom, in the edge's one order
+    function idsOn(edge) { return Layout.order(svc.cfg.org[edge + "Order"], svc.enabledOn(edge).map(d => d.drawerId)); }
+    function moveDrawer(id, rank) {
+        const edge = svc.cfg.org[id + "Edge"];
+        svc.set(edge + "Order", Layout.move(svc.cfg.org[edge + "Order"], svc.idsOn(edge), id, rank));
+    }
     function layoutFor(edge, screenH) {
-        const on = svc.enabledOn(edge);
-        if (on.length === 0) return {};
+        const ids = svc.idsOn(edge);
+        if (ids.length === 0) return {};
         const o = svc.cfg.org;
         return Layout.place({ anchor: o[edge + "Anchor"], offset: o[edge + "Offset"], spacing: o[edge + "Spacing"], margin: 8 },
-            on.map(d => ({ id: d.drawerId, order: d.place.order, live: d.live, full: d.full })), screenH);
+            ids.map((id, i) => ({ id: id, rank: i, live: svc.drawer(id).live })), screenH);
     }
 
     // ── tasks ──

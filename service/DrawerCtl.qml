@@ -14,17 +14,15 @@ QtObject {
     readonly property var cfg: ctl.svc.cfg[ctl.drawerId]
     readonly property bool enabled: ctl.svc.cfg.org[ctl.drawerId + "On"]
     // where it sits: its edge and order, and that edge's settings
+    // rank: its place on the edge (0 = top), count: drawers on that edge
     readonly property var place: {
         const o = ctl.svc.cfg.org;
         const e = o[ctl.drawerId + "Edge"];
-        return { edge: e, order: o[ctl.drawerId + "Order"], anchor: o[e + "Anchor"], offset: o[e + "Offset"], spacing: o[e + "Spacing"] };
+        const ids = ctl.svc.idsOn(e);
+        return { edge: e, rank: Math.max(0, ids.indexOf(ctl.drawerId)), count: ids.length, anchor: o[e + "Anchor"] };
     }
-    function setPlace(key, value) {
-        const e = ctl.place.edge;
-        const k = key === "edge" || key === "order" ? ctl.drawerId + key.charAt(0).toUpperCase() + key.slice(1)
-            : e + key.charAt(0).toUpperCase() + key.slice(1);
-        ctl.svc.set(k, value);
-    }
+    function setEdge(edge) { ctl.svc.set(ctl.drawerId + "Edge", edge); }
+    function moveTo(rank) { ctl.svc.moveDrawer(ctl.drawerId, rank); }
     function set(key, value) { ctl.svc.set(ctl.drawerId + "/" + key, value); }
     function resetSettings() {
         const d = ctl.svc.defaults.drawers[ctl.drawerId];
@@ -32,9 +30,9 @@ QtObject {
     }
     function commit() { ctl.svc.commit(); }
 
-    // heights the window reports, for the edge layout: now, and at its tallest
+    // its height at rest (its list, not its settings), which the window
+    // reports for the edge layout
     property real live: 0
-    property real full: 0
 
     // "" closed | hover | pinned | key
     property string mode: Leader.drawer(ctl.drawerId).mode

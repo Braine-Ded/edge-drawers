@@ -15,7 +15,7 @@ FocusScope {
     // the list's height now, and at its tallest. Settings and help keep the
     // list's height, but at least 5 rows, and scroll inside it.
     implicitHeight: body.ctl.page === "list" ? list.implicitHeight : Math.max(list.implicitHeight, list.minPageHeight)
-    readonly property real fullHeight: list.fullHeight
+    readonly property real restHeight: list.implicitHeight
 
     function show(page) { body.ctl.page = body.ctl.page === page ? "list" : page; }
     Connections {

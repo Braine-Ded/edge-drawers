@@ -57,12 +57,17 @@ graphs of the last 60 seconds.
 
 ## Layout
 
-- Each edge has an anchor (top, center or bottom), a distance from that end,
-  and the space between drawers.
-- A drawer's strip or hover zone is as tall as the drawer itself.
-- Drawers sharing an edge stack in their order from the anchor. Each keeps a
-  fixed stretch as tall as the drawer at its fullest and opens inside it, so
-  drawers never overlap and their stretches never move as content changes.
+- Each edge has one order (top to bottom), an anchor (top, center or bottom),
+  a distance from that end, and the space between drawers. They are in
+  Ryoku Settings > Add-ons > Edge drawers. A drawer's own settings only set
+  its edge and its position on it ("Position, from the top").
+- Drawers on an edge stack at their real height, exactly that space apart.
+  When one grows (more tasks), the others shift to make room.
+- A drawer's strip or hover zone is exactly as tall as the drawer.
+- A settings page taller than the drawer grows away from the anchor, over
+  its neighbour, only while it is open; nothing else moves.
+- A distance from the end too large for the stack to fit stops it at the far
+  end of the screen.
 - Optional edge strip: a thin visible handle that marks where a drawer is,
   with or without its name. While it is on, it is the only trigger, and it can
   open on click instead of hover.

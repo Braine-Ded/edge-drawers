@@ -115,8 +115,8 @@ FocusScope {
 
     // its height comes from the hardware it has and the rows switched on, not
     // from readings, so it is the same closed, opening and open
-    readonly property real fullHeight: header.height + Math.max(1, body.rowCount) * body.rowH
-    implicitHeight: body.ctl.page === "settings" ? Math.max(body.fullHeight, header.height + 5 * body.rowH) : body.fullHeight
+    readonly property real restHeight: header.height + Math.max(1, body.rowCount) * body.rowH
+    implicitHeight: body.ctl.page === "settings" ? Math.max(body.restHeight, header.height + 5 * body.rowH) : body.restHeight
 
     Keys.onPressed: event => {
         const ctrl = (event.modifiers & Qt.ControlModifier) && !(event.modifiers & (Qt.AltModifier | Qt.ShiftModifier));

@@ -272,12 +272,11 @@ FocusScope {
             width: flick.width - 6
 
             Heading { text: "Placement" }
-            Choice { label: "Edge"; value: root.ctl.place.edge; options: [["left", "Left"], ["right", "Right"]]; onPick: v => root.ctl.setPlace("edge", v) }
-            Stepper { label: "Order on the edge"; value: root.ctl.place.order; from: 1; to: 9; step: 1; onPick: v => root.ctl.setPlace("order", v) }
-            Choice { label: "Edge anchor"; value: root.ctl.place.anchor; options: [["top", "Top"], ["center", "Center"], ["bottom", "Bottom"]]; onPick: v => root.ctl.setPlace("anchor", v) }
-            Stepper { label: "Distance from end"; value: root.ctl.place.offset; from: 0; to: 400; step: 8; suffix: " px"; onPick: v => root.ctl.setPlace("offset", v) }
-            Stepper { label: "Space between drawers"; value: root.ctl.place.spacing; from: 0; to: 48; step: 2; suffix: " px"; onPick: v => root.ctl.setPlace("spacing", v) }
-            Stepper { label: "Gap from edge"; value: root.cfg.gap; from: 0; to: 48; step: 2; suffix: " px"; onPick: v => root.ctl.set("gap", v) }
+            // the edge's layout (anchor, distance, spacing, order) is in Ryoku
+            // Settings > Add-ons; here only where this drawer sits
+            Choice { label: "Edge"; value: root.ctl.place.edge; options: [["left", "Left"], ["right", "Right"]]; onPick: v => root.ctl.setEdge(v) }
+            Stepper { visible: root.ctl.place.count > 1; label: "Position, from the top"; value: root.ctl.place.rank + 1; from: 1; to: Math.max(1, root.ctl.place.count); step: 1; suffix: " of " + root.ctl.place.count; onPick: v => root.ctl.moveTo(v - 1) }
+            Stepper { label: "Gap from screen edge"; value: root.cfg.gap; from: 0; to: 48; step: 2; suffix: " px"; onPick: v => root.ctl.set("gap", v) }
 
             Heading { text: "Look" }
             Stepper { label: "Width"; value: root.cfg.width; from: 260; to: 720; step: 20; suffix: " px"; onPick: v => root.ctl.set("width", v) }

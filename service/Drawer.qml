@@ -11,8 +11,9 @@ import "layout.js" as Layout
 // (plus the gap to the edge), so the rest of the screen stays clickable.
 //
 // The content is the drawer's `body` component. A body is an Item that takes
-// `live` (the drawer is showing), and offers `busy` (don't close on leave), `focusInput()`,
-// `implicitHeight` (now) and `fullHeight` (at its tallest).
+// `live` (the drawer is showing), and offers `busy` (don't close on leave),
+// `focusInput()`, `implicitHeight` (now) and `restHeight` (its list page:
+// what the edge layout uses, so opening settings moves no other drawer).
 PanelWindow {
     id: win
 
@@ -31,7 +32,7 @@ PanelWindow {
     property real reveal: 0
     property bool animate: false
     Behavior on reveal { enabled: win.animate; NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
-    Component.onCompleted: { win.reveal = win.shown ? 1 : 0; win.animate = true; }
+    Component.onCompleted: { win.reveal = win.shown ? 1 : 0; win.animate = true; win.ctl.live = win.restH; }
 
     anchors { top: true; bottom: true; left: !win.right; right: win.right }
     implicitWidth: win.cfg.width + win.cfg.gap + 24
@@ -48,18 +49,25 @@ PanelWindow {
     }
 
     // ── geometry ──
-    // report this drawer's heights for the layout; every screen's copy reports
-    // the same numbers
+    // its height at rest goes to the layout (every screen's copy reports the
+    // same number); its span is where the layout puts it, its strip and hover
+    // zone fill that span
     readonly property real liveH: body.item ? body.item.implicitHeight + 2 * win.pad : 120
-    readonly property real fullH: body.item ? Math.max(body.item.fullHeight, body.item.implicitHeight) + 2 * win.pad : 120
-    onLiveHChanged: win.ctl.live = win.liveH
-    onFullHChanged: win.ctl.full = win.fullH
-    readonly property bool shared: win.svc.enabledOn(win.ctl.place.edge).length > 1
+    readonly property real restH: body.item ? body.item.restHeight + 2 * win.pad : 120
+    onRestHChanged: win.ctl.live = win.restH
+    readonly property bool shared: win.ctl.place.count > 1
     readonly property var seg: {
         const s = win.svc.layoutFor(win.ctl.place.edge, win.height)[win.ctl.drawerId];
-        return s ? s : { y: 0, h: win.liveH };
+        return s ? s : { y: 0, h: win.restH };
     }
-    readonly property var panelSpan: Layout.span(win.seg, win.ctl.place.anchor, win.liveH)
+    // the panel is its span; a taller page (settings) grows away from the
+    // anchor over its neighbour while open, kept on screen
+    readonly property var panelSpan: {
+        const h = Math.min(Math.max(win.liveH, win.seg.h), win.height - 16);
+        const a = win.ctl.place.anchor;
+        const y = a === "top" ? win.seg.y : a === "center" ? win.seg.y + (win.seg.h - h) / 2 : win.seg.y + win.seg.h - h;
+        return { y: Math.max(8, Math.min(y, win.height - 8 - h)), h: h };
+    }
     readonly property real restX: win.right ? win.width - win.cfg.gap - win.cfg.width : win.cfg.gap
     readonly property real hideX: win.right ? win.width + 4 : -win.cfg.width - 4
 
@@ -68,12 +76,11 @@ PanelWindow {
     readonly property bool strip: win.cfg.strip
     readonly property bool clickOnly: win.strip && win.cfg.stripClick
     readonly property real stripW: win.cfg.stripLabel ? Math.max(18, win.cfg.stripThickness) : win.cfg.stripThickness
-    // "as long as the drawer" means the drawer as it opens now, not its whole
-    // segment, so strip and drawer always line up; both stay inside the segment
+    // "as long as the drawer": the drawer's span, so strip and drawer line up
     readonly property var stripSpan: Layout.span(win.seg, win.ctl.place.anchor,
-        win.cfg.stripMatch ? win.liveH : win.cfg.stripLabel ? Math.max(56, win.cfg.stripLength) : win.cfg.stripLength)
-    // without a strip, the hot zone is the drawer's own span, or the whole
-    // edge when the drawer has the edge to itself and asks for it
+        win.cfg.stripMatch ? win.seg.h : win.cfg.stripLabel ? Math.max(56, win.cfg.stripLength) : win.cfg.stripLength)
+    // without a strip, the hot zone is the drawer's span, or the whole edge
+    // when the drawer has the edge to itself and asks for it
     readonly property bool wholeEdge: !win.shared && win.cfg.hoverLength === "edge"
 
     // ── open / close ──
@@ -110,8 +117,8 @@ PanelWindow {
         id: trigger
         width: win.strip ? win.stripW : Math.max(1, win.cfg.hoverThickness)
         x: win.right ? win.width - width : 0
-        y: win.strip ? win.stripSpan.y : win.wholeEdge ? 0 : win.panelSpan.y
-        height: win.strip ? win.stripSpan.h : win.wholeEdge ? win.height : win.panelSpan.h
+        y: win.strip ? win.stripSpan.y : win.wholeEdge ? 0 : win.seg.y
+        height: win.strip ? win.stripSpan.h : win.wholeEdge ? win.height : win.seg.h
         HoverHandler {
             id: trigHover
             cursorShape: win.clickOnly && !win.shown ? Qt.PointingHandCursor : Qt.ArrowCursor

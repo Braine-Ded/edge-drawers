@@ -36,7 +36,8 @@ Item {
         readonly property var place: root.todo ? root.todo.place : ({})
         readonly property string label: "TODO"
         function set(k, v) { if (root.todo) root.todo.set(k, v); }
-        function setPlace(k, v) { if (root.todo) root.todo.setPlace(k, v); }
+        function setEdge(e) { if (root.todo) root.todo.setEdge(e); }
+        function moveTo(r) { if (root.todo) root.todo.moveTo(r); }
         function resetSettings() { if (root.todo) root.todo.resetSettings(); }
     }
     Process { id: closer; command: ["ryoku-shell", "plugin", "edge-drawers"] }

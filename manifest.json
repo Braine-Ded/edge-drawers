@@ -1,7 +1,7 @@
 {
   "id": "edge-drawers",
   "name": "Edge drawers",
-  "version": "0.3.3",
+  "version": "0.4.0",
   "author": "Braine-Ded <236178851+Braine-Ded@users.noreply.github.com>",
   "description": "Slide-out drawers on the screen edges that share an edge without overlapping: a todo list with full keyboard control, and a system monitor (CPU, GPU, memory, disks, network, battery, top processes).",
   "license": "MIT",
@@ -86,16 +86,6 @@
         ]
       },
       {
-        "key": "systemOrder",
-        "type": "slider",
-        "label": "System: order on its edge",
-        "group": "Drawers",
-        "default": 1,
-        "min": 1,
-        "max": 9,
-        "step": 1
-      },
-      {
         "key": "todoOn",
         "type": "toggle",
         "label": "Todo drawer",
@@ -120,14 +110,21 @@
         ]
       },
       {
-        "key": "todoOrder",
-        "type": "slider",
-        "label": "Todo: order on its edge",
-        "group": "Drawers",
-        "default": 2,
-        "min": 1,
-        "max": 9,
-        "step": 1
+        "key": "rightOrder",
+        "type": "choice",
+        "label": "Right edge: order, top to bottom",
+        "group": "Right edge",
+        "default": "system,todo",
+        "options": [
+          {
+            "value": "system,todo",
+            "label": "System, Todo"
+          },
+          {
+            "value": "todo,system",
+            "label": "Todo, System"
+          }
+        ]
       },
       {
         "key": "rightAnchor",
@@ -169,6 +166,23 @@
         "min": 0,
         "max": 48,
         "step": 2
+      },
+      {
+        "key": "leftOrder",
+        "type": "choice",
+        "label": "Left edge: order, top to bottom",
+        "group": "Left edge",
+        "default": "system,todo",
+        "options": [
+          {
+            "value": "system,todo",
+            "label": "System, Todo"
+          },
+          {
+            "value": "todo,system",
+            "label": "Todo, System"
+          }
+        ]
       },
       {
         "key": "leftAnchor",

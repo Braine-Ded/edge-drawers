@@ -18,47 +18,61 @@ TestCase {
         ];
     }
     function test_alone_follows_live_height(data) {
-        const out = Layout.place(edge(data.anchor), [{ id: "todo", order: 1, live: 300, full: 500 }], screenH);
+        const out = Layout.place(edge(data.anchor), [{ id: "todo", rank: 0, live: 300 }], screenH);
         compare(out.todo.y, data.y);
         compare(out.todo.h, 300);
     }
 
-    // system (order 1) sits above todo (order 2), each in a segment as tall as
-    // its tallest self, so neither moves as tasks come and go
-    function test_shared_edge_stacks_fixed_segments_data() {
+    // drawers sharing an edge stack at their real height, exactly `spacing`
+    // apart, in the edge's order (system above todo)
+    function test_shared_edge_stacks_by_real_height_data() {
         return [
-            // block = 400 + 8 + 500 = 908
-            { tag: "bottom", anchor: "bottom", system: 148, todo: 556 },  // todo 1080-24-500, system 556-8-400
-            { tag: "top", anchor: "top", system: 24, todo: 432 },         // 24 + 400 + 8
-            { tag: "center", anchor: "center", system: 86, todo: 494 },   // (1080-908)/2 = 86
+            // block = 300 + 8 + 200 = 508
+            { tag: "bottom", anchor: "bottom", system: 548, todo: 856 },  // todo 1080-24-200, system 856-8-300
+            { tag: "top", anchor: "top", system: 24, todo: 332 },         // 24 + 300 + 8
+            { tag: "center", anchor: "center", system: 286, todo: 594 },  // (1080-508)/2 = 286
         ];
     }
-    function test_shared_edge_stacks_fixed_segments(data) {
-        for (const live of [[60, 90], [400, 500]]) {
-            const out = Layout.place(edge(data.anchor), [
-                { id: "todo", order: 2, live: live[1], full: 500 },
-                { id: "system", order: 1, live: live[0], full: 400 },
-            ], screenH);
-            compare(out.system.y, data.system, "system, live " + live);
-            compare(out.system.h, 400);
-            compare(out.todo.y, data.todo, "todo, live " + live);
-            compare(out.todo.h, 500);
-        }
+    function test_shared_edge_stacks_by_real_height(data) {
+        const out = Layout.place(edge(data.anchor), [
+            { id: "todo", rank: 1, live: 200 },
+            { id: "system", rank: 0, live: 300 },
+        ], screenH);
+        compare(out.system.y, data.system);
+        compare(out.system.h, 300);
+        compare(out.todo.y, data.todo);
+        compare(out.todo.h, 200);
     }
 
-    // equal order must not let the stacking depend on the input order, or two
-    // screens could disagree about which drawer is on top
-    function test_equal_order_is_decided_the_same_way_every_time() {
-        const a = { id: "todo", order: 1, live: 100, full: 300 };
-        const b = { id: "system", order: 1, live: 100, full: 200 };
-        const one = Layout.place(edge("top"), [a, b], screenH);
-        const two = Layout.place(edge("top"), [b, a], screenH);
-        compare(one.todo.y, two.todo.y);
-        compare(one.system.y, two.system.y);
+    // ── the order of drawers on an edge: one list per edge ──
+    function test_order_data() {
+        return [
+            { tag: "as listed", list: "system,todo", ids: ["todo", "system"], want: "system,todo" },
+            { tag: "a drawer the list doesn't name goes last", list: "system,todo", ids: ["commands", "todo", "system"], want: "system,todo,commands" },
+            { tag: "a name listed twice counts once", list: "todo,todo,system", ids: ["system", "todo"], want: "todo,system" },
+            { tag: "empty list: by name", list: "", ids: ["todo", "system"], want: "system,todo" },
+        ];
+    }
+    function test_order(data) {
+        compare(Layout.order(data.list, data.ids).join(","), data.want);
+    }
+
+    // moving a drawer reorders only among the drawers on its edge; drawers on
+    // the other edge keep their place in the list
+    function test_move_data() {
+        return [
+            { tag: "to the top", list: "system,todo", ids: ["system", "todo"], id: "todo", to: 0, want: "todo,system" },
+            { tag: "to the bottom", list: "system,todo", ids: ["system", "todo"], id: "system", to: 1, want: "todo,system" },
+            { tag: "past a drawer on another edge", list: "a,b,c", ids: ["a", "c"], id: "c", to: 0, want: "c,b,a" },   // b keeps its slot
+            { tag: "out of range is clamped", list: "system,todo", ids: ["system", "todo"], id: "system", to: 5, want: "todo,system" },
+        ];
+    }
+    function test_move(data) {
+        compare(Layout.move(data.list, data.ids, data.id, data.to), data.want);
     }
 
     function test_alone_and_taller_than_the_screen_is_cut_to_fit() {
-        const out = Layout.place(edge("bottom"), [{ id: "todo", order: 1, live: 2000, full: 2000 }], screenH);
+        const out = Layout.place(edge("bottom"), [{ id: "todo", rank: 0, live: 2000 }], screenH);
         compare(out.todo.y, 8);
         compare(out.todo.h, 1064);   // 1080 - 2 * margin
     }
@@ -72,7 +86,7 @@ TestCase {
             const e = { anchor: ["top", "center", "bottom"][rnd(3)], offset: rnd(600), spacing: rnd(40), margin: 8 };
             const ds = [];
             for (let i = 0, n = 1 + rnd(4); i < n; i++)
-                ds.push({ id: "d" + i, order: rnd(3), live: 40 + rnd(900), full: 40 + rnd(1200) });
+                ds.push({ id: "d" + i, rank: i, live: 40 + rnd(900) });
             const out = Layout.place(e, ds, screenH);
             const segs = ds.map(d => out[d.id]).sort((a, b) => a.y - b.y);
             const why = JSON.stringify(e) + " " + JSON.stringify(ds);

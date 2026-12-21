@@ -1,0 +1,261 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import Ryoku.PluginKit.Singletons
+
+// In-drawer settings. Every control goes through the service, which writes
+// plugins.json with ryoku-plugins-place: the same store and the same fields as
+// Ryoku Settings > Add-ons > Todo drawer.
+Item {
+    id: root
+
+    required property var ctl
+    required property var cfg
+    readonly property real fs: root.cfg.fontSize
+
+    function resetAll() { root.ctl.resetSettings(); }
+
+    implicitHeight: head.height + 8 + body.implicitHeight
+
+    // ── controls ──
+    component Heading: Text {
+        topPadding: 10
+        color: Theme.accent
+        font.family: Theme.font
+        font.pixelSize: root.fs - 2
+        font.weight: Font.DemiBold
+        font.capitalization: Font.AllUppercase
+        font.letterSpacing: 1
+    }
+    component RowLabel: Text {
+        color: Theme.bright
+        font.family: Theme.font
+        font.pixelSize: root.fs
+        elide: Text.ElideRight
+    }
+    component Stepper: Item {
+        id: st
+        property string label: ""
+        property int value: 0
+        property int from: 0
+        property int to: 100
+        property int step: 1
+        property string suffix: ""
+        signal pick(int v)
+        width: parent ? parent.width : 0
+        height: root.fs * 2.4
+        RowLabel { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: st.label; width: parent.width - ctl.width - 8 }
+        Row {
+            id: ctl
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 4
+            Repeater {
+                model: ["remove", "", "add"]
+                delegate: Rectangle {
+                    id: cell
+                    required property string modelData
+                    required property int index
+                    width: cell.index === 1 ? root.fs * 5 : root.fs * 2
+                    height: root.fs * 1.9
+                    radius: Math.min(root.cfg.radius, height / 2)
+                    color: cell.index === 1 ? "transparent" : (cma.containsMouse ? Theme.sheen : Theme.tileBg)
+                    border.width: cell.index === 1 ? 0 : 1
+                    border.color: Theme.hair
+                    Text {
+                        anchors.centerIn: parent
+                        text: cell.index === 1 ? (st.value + st.suffix) : cell.modelData
+                        color: cell.index === 1 ? Theme.bright : Theme.dim
+                        font.family: cell.index === 1 ? Theme.font : "Material Symbols Rounded"
+                        font.pixelSize: cell.index === 1 ? root.fs : root.fs + 3
+                    }
+                    MouseArea {
+                        id: cma
+                        anchors.fill: parent
+                        enabled: cell.index !== 1
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            const d = cell.index === 0 ? -st.step : st.step;
+                            st.pick(Math.max(st.from, Math.min(st.to, st.value + d)));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    component Choice: Item {
+        id: ch
+        property string label: ""
+        property string value: ""
+        property var options: []   // [[value, label], ...]
+        signal pick(string v)
+        width: parent ? parent.width : 0
+        height: root.fs * 2.4 + (wrap ? root.fs * 2.2 : 0)
+        readonly property bool wrap: chips.implicitWidth > ch.width * 0.62
+        RowLabel { anchors.left: parent.left; y: (root.fs * 2.4 - height) / 2; text: ch.label }
+        Row {
+            id: chips
+            anchors.right: parent.right
+            y: ch.wrap ? root.fs * 2.2 : (root.fs * 2.4 - height) / 2
+            spacing: 4
+            Repeater {
+                model: ch.options
+                delegate: Rectangle {
+                    id: chip
+                    required property var modelData
+                    readonly property bool sel: ch.value === chip.modelData[0]
+                    width: chipText.implicitWidth + root.fs * 1.4
+                    height: root.fs * 1.9
+                    radius: Math.min(root.cfg.radius, height / 2)
+                    color: chip.sel ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.22) : (chma.containsMouse ? Theme.sheen : Theme.tileBg)
+                    border.width: 1
+                    border.color: chip.sel ? Theme.accent : Theme.hair
+                    Text {
+                        id: chipText
+                        anchors.centerIn: parent
+                        text: chip.modelData[1]
+                        color: chip.sel ? Theme.bright : Theme.dim
+                        font.family: Theme.font
+                        font.pixelSize: root.fs - 1
+                    }
+                    MouseArea {
+                        id: chma
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: ch.pick(chip.modelData[0])
+                    }
+                }
+            }
+        }
+    }
+    component Toggle: Item {
+        id: tg
+        property string label: ""
+        property bool value: false
+        signal pick(bool v)
+        width: parent ? parent.width : 0
+        height: root.fs * 2.4
+        RowLabel { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: tg.label; width: parent.width - sw.width - 8 }
+        Rectangle {
+            id: sw
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            width: root.fs * 3.2
+            height: root.fs * 1.7
+            radius: height / 2
+            color: tg.value ? Theme.accent : Theme.tileBg
+            border.width: 1
+            border.color: tg.value ? Theme.accent : Theme.hair
+            Rectangle {
+                width: parent.height - 6
+                height: width
+                radius: width / 2
+                y: 3
+                x: tg.value ? parent.width - width - 3 : 3
+                color: tg.value ? Theme.cardTop : Theme.dim
+                Behavior on x { NumberAnimation { duration: 120 } }
+            }
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: tg.pick(!tg.value)
+            }
+        }
+    }
+
+    // ── header ──
+    Item {
+        id: head
+        width: parent.width
+        height: root.fs * 2
+        Row {
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 8
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: "arrow_back"
+                color: backMa.containsMouse ? Theme.accent : Theme.dim
+                font.family: "Material Symbols Rounded"
+                font.pixelSize: root.fs + 5
+                MouseArea { id: backMa; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.ctl.page = "list" }
+            }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Settings"
+                color: Theme.bright
+                font.family: Theme.font
+                font.pixelSize: root.fs + 4
+                font.weight: Font.DemiBold
+            }
+        }
+        Text {
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            text: "Reset"
+            color: resetMa.containsMouse ? Theme.accent : Theme.dim
+            font.family: Theme.font
+            font.pixelSize: root.fs - 1
+            MouseArea { id: resetMa; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.resetAll() }
+        }
+    }
+
+    Flickable {
+        id: flick
+        anchors.top: head.bottom
+        anchors.topMargin: 8
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        contentHeight: body.implicitHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar { policy: flick.contentHeight > flick.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+
+        Column {
+            id: body
+            width: flick.width - 6
+
+            Heading { text: "Placement" }
+            Choice { label: "Edge"; value: root.cfg.edge; options: [["left", "Left"], ["right", "Right"]]; onPick: v => root.ctl.set("edge", v) }
+            Choice { label: "Position"; value: root.cfg.position; options: [["top", "Top"], ["center", "Center"], ["bottom", "Bottom"]]; onPick: v => root.ctl.set("position", v) }
+            Stepper { label: "Distance from end"; value: root.cfg.offset; from: 0; to: 400; step: 8; suffix: " px"; onPick: v => root.ctl.set("offset", v) }
+            Stepper { label: "Gap from edge"; value: root.cfg.gap; from: 0; to: 48; step: 2; suffix: " px"; onPick: v => root.ctl.set("gap", v) }
+
+            Heading { text: "Look" }
+            Stepper { label: "Width"; value: root.cfg.width; from: 260; to: 720; step: 20; suffix: " px"; onPick: v => root.ctl.set("width", v) }
+            Stepper { label: "Visible rows"; value: root.cfg.maxRows; from: 3; to: 30; step: 1; onPick: v => root.ctl.set("maxRows", v) }
+            Stepper { label: "Corner roundness"; value: root.cfg.radius; from: 0; to: 40; step: 2; suffix: " px"; onPick: v => root.ctl.set("radius", v) }
+            Stepper { label: "Opacity"; value: root.cfg.opacity; from: 40; to: 100; step: 5; suffix: "%"; onPick: v => root.ctl.set("opacity", v) }
+            Stepper { label: "Text size"; value: root.cfg.fontSize; from: 10; to: 20; step: 1; suffix: " px"; onPick: v => root.ctl.set("fontSize", v) }
+            Toggle { label: "Accent border"; value: root.cfg.accentBorder; onPick: v => root.ctl.set("accentBorder", v) }
+
+            Heading { text: "Edge strip" }
+            Toggle { label: "Show a strip at the edge"; value: root.cfg.strip; onPick: v => root.ctl.set("strip", v) }
+            Toggle { visible: root.cfg.strip; label: "Open on click, not hover"; value: root.cfg.stripClick; onPick: v => root.ctl.set("stripClick", v) }
+            Toggle { visible: root.cfg.strip; label: "Show TODO on the strip"; value: root.cfg.stripLabel; onPick: v => root.ctl.set("stripLabel", v) }
+            Stepper { visible: root.cfg.strip; label: "Strip thickness"; value: root.cfg.stripThickness; from: 2; to: 32; step: 1; suffix: " px"; onPick: v => root.ctl.set("stripThickness", v) }
+            Stepper { visible: root.cfg.strip; label: "Strip length"; value: root.cfg.stripLength; from: 40; to: 400; step: 20; suffix: " px"; onPick: v => root.ctl.set("stripLength", v) }
+            Stepper { visible: root.cfg.strip; label: "Strip opacity"; value: root.cfg.stripOpacity; from: 10; to: 100; step: 10; suffix: "%"; onPick: v => root.ctl.set("stripOpacity", v) }
+
+            Heading { text: "Behaviour" }
+            Stepper { label: "Hover zone depth"; value: root.cfg.hoverThickness; from: 1; to: 40; step: 1; suffix: " px"; onPick: v => root.ctl.set("hoverThickness", v) }
+            Choice { label: "Hover zone length"; value: root.cfg.hoverLength; options: [["drawer", "Drawer height"], ["edge", "Whole edge"]]; onPick: v => root.ctl.set("hoverLength", v) }
+            Stepper { label: "Open delay"; value: root.cfg.openDelay; from: 0; to: 1000; step: 50; suffix: " ms"; onPick: v => root.ctl.set("openDelay", v) }
+            Toggle { label: "Keep open after a click"; value: root.cfg.pinOnClick; onPick: v => root.ctl.set("pinOnClick", v) }
+            Toggle { label: "Close when the mouse leaves"; value: root.cfg.closeOnLeave; onPick: v => root.ctl.set("closeOnLeave", v) }
+            Stepper { label: "Close delay"; value: root.cfg.closeDelay; from: 0; to: 3000; step: 100; suffix: " ms"; onPick: v => root.ctl.set("closeDelay", v) }
+
+            Heading { text: "Tasks" }
+            Choice { label: "Order"; value: root.cfg.sort; options: [["open-first", "Open first"], ["newest", "Newest"], ["oldest", "Oldest"]]; onPick: v => root.ctl.set("sort", v) }
+            Toggle { label: "Hide done tasks"; value: root.cfg.hideDone; onPick: v => root.ctl.set("hideDone", v) }
+            Toggle { label: "Show when added"; value: root.cfg.showDates; onPick: v => root.ctl.set("showDates", v) }
+            Choice { label: "Date format"; value: root.cfg.dateFormat; options: [["relative", "2h"], ["d MMM", "14 Dec"], ["dd/MM", "14/12"], ["ddd d MMM", "Mon 14 Dec"]]; onPick: v => root.ctl.set("dateFormat", v) }
+            Toggle { label: "Confirm before clearing done"; value: root.cfg.confirmClear; onPick: v => root.ctl.set("confirmClear", v) }
+
+            Item { width: 1; height: 8 }
+        }
+    }
+}

@@ -1,56 +1,51 @@
-# Edge drawers
+# Todo drawer
 
-A Ryoku shell plugin (`edge-drawers`) scaffolded for the `framePopout` host. The working
-demo is a counter that ticks once a second; edit it into your own plugin.
+A slide-out todo list for the Ryoku shell. Hover the bottom of the right screen
+edge to peek, click inside to keep it open, and it slides away when you leave
+(all of that is configurable).
 
-## What it does
+- Type a task and press Enter to add it. Click the circle to tick it.
+- Double-click a task to edit it (empty text deletes it); hover and click the
+  cross to delete. "Clear done" removes ticked tasks.
+- Everything on a task also works from the keyboard:
 
-- **Service** (`service/Main.qml`): the logic, no UI. Holds the live state the
-  view reads through `pluginApi.mainInstance`.
-- **Widget** (`content/Widget.qml`): the one view every host mounts.
-- **Panel** (`content/Panel.qml`): present only in a `--bar` scaffold; the bar
-  opens it beneath the glyph.
+  | Key | Does |
+  | --- | --- |
+  | Up / Down, or Ctrl+K / Ctrl+J | select a task |
+  | Enter | add what you typed, or tick the selected task if the field is empty |
+  | Ctrl+E | edit the selected task |
+  | Ctrl+D | delete the selected task |
+  | Ctrl+Z | undo the last delete or clear (up to 20, until the shell restarts) |
+  | Escape | clear the field, then close the drawer |
 
-Ryoku ships four hosts: `topbarGlyph`, `desktopWidget`, `framePopout`, and
-`sidebarCard`. A sidebar card still uses `content/Widget.qml` plus
-`service/Main.qml`; it does not have a separate sidebar entry point. Its root
-`Item` exposes `s`, `open`, `reveal`, `tabActive`, `pluginApi`, and
-`requestClose()`. Ryoku owns its `width`, and the item reports only its
-`implicitHeight`.
+- If the task file is ever damaged, it is copied to a dated
+  `todos.corrupt-*.json` beside it before anything is written, and the drawer
+  says where.
+- Optional edge strip: a thin visible handle that marks where the drawer is,
+  with or without the word TODO. While it is on, it is the only trigger, and it
+  can open on click instead of hover. With the label it is at least 18 px thick.
+- The gear opens the settings: edge, position, size, roundness, opacity, text
+  size, hover zone, delays, order and date format. The same settings are in
+  Ryoku Settings > Add-ons > Todo drawer.
 
-## What it reads and writes
+Keyboard: bind `qs -c shell ipc call todoDrawer toggle` to a key for the edge
+drawer, or `ryoku-shell plugin todo-drawer` (Settings > Keybinds) for a centred
+quick view of the same list.
 
-The demo reads nothing off the machine and writes nothing. When you add real
-behaviour, keep to the rules in `AGENTS.md`: read settings through
-`pluginApi.pluginSettings` behind a default, write them only through
-`pluginApi.saveSetting(key, value)`, and write files only under
-`pluginApi.stateDir`. Every external command belongs in `bin/` or in
-`dependencies.commands`; every host you contact belongs in
-`capabilities.network`; a privileged action runs only through `pkexec` listed in
-`capabilities.privileged`.
+## Why the service draws the drawer
 
-## Settings
+Ryoku's frame-popout host closes an edge popout as soon as the pointer leaves
+the edge strip (the popout body is outside the input region until it is
+pinned), so a drawer you can click into is drawn by `service/Main.qml` as its
+own layer surface. One service instance per shell draws it (`leader.js`). The
+plugin's framePopout placement is the centred quick view.
 
-| key       | type   | default | description         |
-| --------- | ------ | ------- | ------------------- |
-| showCount | toggle | true    | Show the tick count |
+## What it runs, reads and writes
 
-## Preview
-
-Capture a real screenshot of the widget and save it as
-`assets/preview-widget.png`, then list it under `files` in `manifest.json`. The
-store shows it in the catalogue.
-
-## Build, check, install
-
-```
-ryoku plugin validate .
-ryoku plugin add . --yes
-```
-
-Enable and place it under **Ryoku Settings > Add-ons**. A bar plugin can instead
-use `ryoku plugin add . --bar --yes` to enable it on the current bar immediately.
-
-## Author
-
-Braine-Ded <236178851+Braine-Ded@users.noreply.github.com>: this plugin is community-made (`official` is false).
+- Runs `mkdir -p` once for its state folder, `cp` to back up a damaged task
+  file, `ryoku-plugins-place todo-drawer
+  settings <json>` to save a setting, and `ryoku-shell plugin todo-drawer` to
+  close the centred view.
+- Reads and writes `$XDG_STATE_HOME/ryoku/plugins/todo-drawer/todos.json`
+  (a JSON array of `{ id, text, done, created }`).
+- No network access, no privileged commands.

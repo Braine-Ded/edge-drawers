@@ -1,19 +1,19 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import Quickshell
+import Quickshell.Io
 import Ryoku.PluginKit.Singletons
+import "../service"
 
-// content/Widget.qml is the one view every host mounts (on the bar, this is the
-// glyph). It reads live state from the service through pluginApi.mainInstance.
-// The sidebar host sets open, reveal, tabActive, width, s and pluginApi; other
-// hosts set active, density and widthBudget as well. Read host values, never
-// assign them.
+// The centred quick view (`ryoku-shell plugin todo-drawer`): the same list and
+// settings as the edge drawer, over the shared task file.
 Item {
     id: root
 
     property var pluginApi
     property var screen
     property bool active: false
-    property string density: "glyph"
+    property string density: "full"
     property real s: 1
     property real widthBudget: 0
     property bool open: false
@@ -22,47 +22,57 @@ Item {
     signal requestClose()
 
     readonly property var service: pluginApi ? pluginApi.mainInstance : null
-    readonly property int count: service ? service.count : 0
 
-    implicitWidth: row.implicitWidth
-    implicitHeight: Math.max(row.implicitHeight, 18 * root.s)
-
-    Row {
-        id: row
-        anchors.verticalCenter: parent.verticalCenter
-        spacing: 6 * root.s
-
-        // The plugin's mark. Tint it with the themed accent so it follows the
-        // active palette (Theme resolves colour from the system scheme).
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            text: "\u25C6"
-            color: (root.active || root.open) ? Theme.accent : Theme.dim
-            font.family: Theme.mono
-            font.pixelSize: 13 * root.s
-        }
-
-        // The label beside the mark, elided to the width the host allows.
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            text: root.count
-            color: Theme.bright
-            font.family: Theme.font
-            font.pixelSize: 13 * root.s
-            elide: Text.ElideRight
-            width: root.widthBudget > 0 ? Math.min(implicitWidth, root.widthBudget) : implicitWidth
-        }
+    // what the list and settings views drive here: a page switch and a close
+    QtObject {
+        id: shim
+        property string mode: "key"
+        property string page: "list"
+        onPageChanged: if (page !== "settings" && root.service) root.service.commit()
+        function close() { closer.running = true; }
+        function set(k, v) { if (root.service) root.service.set(k, v); }
+        function resetSettings() { if (root.service) root.service.resetSettings(); }
     }
+    Process { id: closer; command: ["ryoku-shell", "plugin", "todo-drawer"] }
 
-    MouseArea {
+    readonly property bool ready: root.service !== null && root.service.cfg !== undefined
+    implicitWidth: root.ready ? root.service.cfg.width : 360
+    implicitHeight: !root.ready ? 200
+        : (shim.page === "settings" ? Math.min(560, views.item ? views.item.settingsHeight : 400)
+                                    : (views.item ? views.item.listHeight : 200))
+
+    onActiveChanged: {
+        if (active) { shim.page = "list"; focusTimer.restart(); }
+        else if (root.service) root.service.commit();
+    }
+    Timer { id: focusTimer; interval: 80; onTriggered: if (views.item) views.item.focusInput() }
+
+    Loader {
+        id: views
         anchors.fill: parent
-        onClicked: {
-            if (!root.pluginApi)
-                return;
-            if (root.open)
-                root.requestClose();
-            else if (root.pluginApi.togglePanel)
-                root.pluginApi.togglePanel();
+        active: root.ready
+        sourceComponent: Component {
+            Item {
+                readonly property real listHeight: list.implicitHeight
+                readonly property real settingsHeight: settings.implicitHeight
+                function focusInput() { list.focusInput(); }
+                TodoView {
+                    id: list
+                    anchors.fill: parent
+                    visible: shim.page === "list"
+                    ctl: shim
+                    cfg: root.service.cfg
+                    todos: root.service.todos
+                    live: root.active
+                }
+                SettingsView {
+                    id: settings
+                    anchors.fill: parent
+                    visible: shim.page === "settings"
+                    ctl: shim
+                    cfg: root.service.cfg
+                }
+            }
         }
     }
 }

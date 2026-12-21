@@ -116,6 +116,7 @@ FocusScope {
     // its height comes from the hardware it has and the rows switched on, not
     // from readings, so it is the same closed, opening and open
     readonly property real restHeight: header.height + Math.max(1, body.rowCount) * body.rowH
+    readonly property real maxHeight: body.restHeight
     implicitHeight: body.ctl.page === "settings" ? Math.max(body.restHeight, header.height + 5 * body.rowH) : body.restHeight
 
     Keys.onPressed: event => {

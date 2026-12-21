@@ -2,115 +2,242 @@ import QtQuick
 import QtTest
 import "../service/layout.js" as Layout
 
-// Where drawers go on one edge of a 1080 px tall screen. Expected numbers are
-// worked out by hand from the rules in .scratch/edge-drawers-layout/spec.md.
+// The edge layout (ADR-0004): where drawers sit, and what each edit does. An
+// edge holds its drawers in order with N+1 separators; the anchor picks the
+// one that stretches.
 TestCase {
     name: "Layout"
 
-    readonly property real screenH: 1080
-    function edge(anchor) { return { anchor: anchor, offset: 24, spacing: 8, margin: 8 }; }
+    function edge(anchor, items, gaps) { return { anchor: anchor, items: items, gaps: gaps }; }
+    function at(seg, id) { return [seg[id].pos, seg[id].len]; }
+    // every edge, empty unless given
+    function layout(edges) {
+        const out = {};
+        for (const e of Layout.EDGES) out[e] = edges[e] || edge("end", [], [24]);
+        return out;
+    }
+    // room for everything: a 1000 px edge, every drawer at most 300 long
+    function fit(max) {
+        const m = max || 300;
+        const f = { length: {}, max: {} };
+        for (const e of Layout.EDGES) { f.length[e] = 1000; f.max[e] = { a: m, b: m, c: m }; }
+        return f;
+    }
 
-    function test_alone_follows_live_height_data() {
+    // ── place ──
+    function test_anchor_decides_which_separator_stretches_data() {
         return [
-            { tag: "bottom", anchor: "bottom", y: 756 },   // 1080 - 24 - 300
-            { tag: "top", anchor: "top", y: 24 },
-            { tag: "center", anchor: "center", y: 390 },   // (1080 - 300) / 2
+            // sizes a 300, b 200; set separators 24 (outer) and 8 (between)
+            { tag: "end: the first stretches", anchor: "end", a: [468, 300], b: [776, 200] },     // 1000-24-200 = 776, 776-8-300
+            { tag: "start: the last stretches", anchor: "start", a: [24, 300], b: [332, 200] },
+            { tag: "center: both outer ones, equally", anchor: "center", a: [246, 300], b: [554, 200] }, // (1000-508)/2
         ];
     }
-    function test_alone_follows_live_height(data) {
-        const out = Layout.place(edge(data.anchor), [{ id: "todo", rank: 0, live: 300 }], screenH);
-        compare(out.todo.y, data.y);
-        compare(out.todo.h, 300);
+    function test_anchor_decides_which_separator_stretches(data) {
+        const seg = Layout.place(edge(data.anchor, ["a", "b"], [24, 8, 24]), [300, 200], 1000);
+        compare(at(seg, "a"), data.a);
+        compare(at(seg, "b"), data.b);
     }
 
-    // drawers sharing an edge stack at their real height, exactly `spacing`
-    // apart, in the edge's order (system above todo)
-    function test_shared_edge_stacks_by_real_height_data() {
+    // the value kept for the stretching separator plays no part
+    function test_stretching_separator_value_is_ignored() {
+        const one = Layout.place(edge("end", ["a"], [24, 40]), [300], 1000);
+        const two = Layout.place(edge("end", ["a"], [500, 40]), [300], 1000);
+        compare(at(two, "a"), at(one, "a"));
+    }
+
+    // a drawer that grows pushes away from the anchor, never toward it
+    function test_growth_moves_only_drawers_beyond_it_data() {
         return [
-            // block = 300 + 8 + 200 = 508
-            { tag: "bottom", anchor: "bottom", system: 548, todo: 856 },  // todo 1080-24-200, system 856-8-300
-            { tag: "top", anchor: "top", system: 24, todo: 332 },         // 24 + 300 + 8
-            { tag: "center", anchor: "center", system: 286, todo: 594 },  // (1080-508)/2 = 286
+            { tag: "end anchor", anchor: "end", fixed: "b" },
+            { tag: "start anchor", anchor: "start", fixed: "a" },
         ];
     }
-    function test_shared_edge_stacks_by_real_height(data) {
-        const out = Layout.place(edge(data.anchor), [
-            { id: "todo", rank: 1, live: 200 },
-            { id: "system", rank: 0, live: 300 },
-        ], screenH);
-        compare(out.system.y, data.system);
-        compare(out.system.h, 300);
-        compare(out.todo.y, data.todo);
-        compare(out.todo.h, 200);
+    function test_growth_moves_only_drawers_beyond_it(data) {
+        const e = edge(data.anchor, ["a", "b"], [24, 8, 24]);
+        const before = Layout.place(e, [300, 200], 1000);
+        const after = Layout.place(e, data.fixed === "b" ? [450, 200] : [300, 350], 1000);
+        compare(at(after, data.fixed), at(before, data.fixed));
     }
 
-    // ── the order of drawers on an edge: one list per edge ──
-    function test_order_data() {
+    function test_too_long_shrinks_separators_first_then_drawers_data() {
         return [
-            { tag: "as listed", list: "system,todo", ids: ["todo", "system"], want: "system,todo" },
-            { tag: "a drawer the list doesn't name goes last", list: "system,todo", ids: ["commands", "todo", "system"], want: "system,todo,commands" },
-            { tag: "a name listed twice counts once", list: "todo,todo,system", ids: ["system", "todo"], want: "todo,system" },
-            { tag: "empty list: by name", list: "", ids: ["todo", "system"], want: "system,todo" },
+            // 300 + 200 + 24 + 8 = 532 on 520: set separators (32) give 12, by the same share
+            { tag: "separators give", length: 520, a: [15, 300], b: [320, 200] },
+            // 500 drawers on 400: no separators, drawers by the same share
+            { tag: "drawers give", length: 400, a: [0, 240], b: [240, 160] },
         ];
     }
-    function test_order(data) {
-        compare(Layout.order(data.list, data.ids).join(","), data.want);
+    function test_too_long_shrinks_separators_first_then_drawers(data) {
+        const seg = Layout.place(edge("start", ["a", "b"], [24, 8, 999]), [300, 200], data.length);
+        compare(at(seg, "a"), data.a);
+        compare(at(seg, "b"), data.b);
     }
 
-    // moving a drawer reorders only among the drawers on its edge; drawers on
-    // the other edge keep their place in the list
-    function test_move_data() {
+    // ── normalize ──
+    function test_normalize_data() {
         return [
-            { tag: "to the top", list: "system,todo", ids: ["system", "todo"], id: "todo", to: 0, want: "todo,system" },
-            { tag: "to the bottom", list: "system,todo", ids: ["system", "todo"], id: "system", to: 1, want: "todo,system" },
-            { tag: "past a drawer on another edge", list: "a,b,c", ids: ["a", "c"], id: "c", to: 0, want: "c,b,a" },   // b keeps its slot
-            { tag: "out of range is clamped", list: "system,todo", ids: ["system", "todo"], id: "system", to: 5, want: "todo,system" },
+            { tag: "a drawer on two edges stays on the first",
+              stored: { right: edge("end", ["a"], [24, 24]), left: edge("end", ["a", "b"], [24, 8, 24]) },
+              right: ["a"], left: ["b"] },
+            { tag: "unknown drawers are dropped, missing ones are off",
+              stored: { top: edge("start", ["gone", "b"], [8, 8, 8]) }, top: ["b"], right: [], left: [] },
+            { tag: "nothing stored: every edge empty", stored: null, right: [], left: [] },
         ];
     }
-    function test_move(data) {
-        compare(Layout.move(data.list, data.ids, data.id, data.to), data.want);
+    function test_normalize(data) {
+        const out = Layout.normalize(data.stored, ["a", "b", "c"]);
+        for (const e of ["top", "right", "left"]) if (data[e]) compare(out[e].items, data[e], e);
+        for (const e of Layout.EDGES) compare(out[e].gaps.length, out[e].items.length + 1, e);
+        compare(Layout.edgeOf(out, "c"), "");
     }
 
-    function test_alone_and_taller_than_the_screen_is_cut_to_fit() {
-        const out = Layout.place(edge("bottom"), [{ id: "todo", rank: 0, live: 2000 }], screenH);
-        compare(out.todo.y, 8);
-        compare(out.todo.h, 1064);   // 1080 - 2 * margin
+    function test_normalize_repairs_what_a_hand_edit_breaks() {
+        const out = Layout.normalize({ right: { anchor: "sideways", items: ["a", "b"], gaps: [24, "x", -5] } }, ["a", "b"]);
+        compare(out.right.anchor, "end");
+        compare(out.right.gaps, [24, 0, 0]);
     }
 
-    // whatever the settings and heights, segments stay on screen, keep their
-    // order, and never overlap
-    function test_segments_never_overlap_or_leave_the_screen() {
+    // ── move a drawer: its two separators trade, nothing else moves ──
+    function test_move_trades_neighbouring_separators() {
+        const l = layout({ right: edge("end", ["a", "b", "c"], [24, 40, 40, 24]) });
+        const out = Layout.move(l, "b", 16, fit(100));
+        compare(out.right.gaps, [24, 56, 24, 24]);
+        const before = Layout.place(l.right, [100, 100, 100], 1000), after = Layout.place(out.right, [100, 100, 100], 1000);
+        compare(at(after, "a"), at(before, "a"));
+        compare(at(after, "c"), at(before, "c"));
+        compare(after.b.pos, before.b.pos + 16);
+    }
+
+    function test_move_stops_at_a_neighbour() {
+        const l = layout({ right: edge("end", ["a", "b", "c"], [24, 40, 10, 24]) });
+        compare(Layout.move(l, "b", 50, fit(100)).right.gaps, [24, 50, 0, 24]);
+    }
+
+    // next to the stretching separator only the other one changes
+    function test_move_beside_the_stretching_separator() {
+        const l = layout({ right: edge("end", ["a", "b"], [24, 8, 24]) });
+        compare(Layout.move(l, "a", -30, fit(100)).right.gaps, [24, 38, 24]);
+    }
+
+    // separators can't grow past what fits with every drawer at its largest
+    function test_move_is_limited_by_drawers_at_their_largest() {
+        // max 300 each: 1000 - 600 = 400 for set separators; 8 + 300 set now
+        // (the first one stretches)
+        const l = layout({ right: edge("end", ["a", "b"], [24, 8, 300]) });
+        compare(Layout.move(l, "a", -200, fit(300)).right.gaps, [24, 100, 300]);
+    }
+
+    // ── resize a separator: the stretching one gives or takes ──
+    function test_resize_data() {
+        return [
+            { tag: "grows", gap: 1, by: 16, gaps: [24, 24, 24] },
+            { tag: "never below 0", gap: 2, by: -100, gaps: [24, 8, 0] },
+            { tag: "limited by drawers at their largest", gap: 2, by: 1000, gaps: [24, 8, 392] }, // 1000 - 600 - 8
+            { tag: "the stretching one can't be set", gap: 0, by: 50, gaps: [24, 8, 24] },
+        ];
+    }
+    function test_resize(data) {
+        const l = layout({ right: edge("end", ["a", "b"], [24, 8, 24]) });
+        compare(Layout.resize(l, "right", data.gap, data.by, fit(300)).right.gaps, data.gaps);
+    }
+
+    // ── swap with a neighbour ──
+    function test_swap() {
+        const l = layout({ left: edge("start", ["a", "b", "c"], [8, 16, 32, 0]) });
+        const out = Layout.swap(l, "b", 1);
+        compare(out.left.items, ["a", "c", "b"]);
+        compare(out.left.gaps, [8, 16, 32, 0]);
+        compare(Layout.swap(l, "a", -1).left.items, ["a", "b", "c"]);
+    }
+
+    // ── send to another edge, or off ──
+    function test_send_joins_the_end_away_from_the_anchor_data() {
+        return [
+            { tag: "end anchor: first", anchor: "end", items: ["c", "a"], gaps: [24, 8, 24] },
+            { tag: "start anchor: last", anchor: "start", items: ["a", "c"], gaps: [24, 8, 24] },
+            { tag: "center: last", anchor: "center", items: ["a", "c"], gaps: [24, 8, 24] },
+        ];
+    }
+    function test_send_joins_the_end_away_from_the_anchor(data) {
+        const l = layout({ top: edge(data.anchor, ["a"], [24, 24]), right: edge("end", ["c"], [24, 24]) });
+        const out = Layout.send(l, "c", "top", fit(100));
+        compare(out.top.items, data.items);
+        compare(out.top.gaps, data.gaps);
+        compare(out.right.items, []);
+        compare(Layout.edgeOf(out, "c"), "top");
+    }
+
+    // an empty edge's one separator becomes the distance from the anchor end
+    function test_send_to_an_empty_edge() {
+        const l = layout({ right: edge("end", ["a"], [24, 24]), bottom: edge("end", [], [40]) });
+        const out = Layout.send(l, "a", "bottom", fit(100));
+        compare(out.bottom.items, ["a"]);
+        compare(Layout.place(out.bottom, [100], 1000).a.pos, 860);  // 1000 - 40 - 100
+    }
+
+    // leaving an edge keeps the drawers on its anchor side where they were
+    function test_leaving_an_edge_keeps_the_anchor_side_still_data() {
+        return [
+            { tag: "end anchor", anchor: "end", leaves: "a", still: "c" },
+            { tag: "start anchor", anchor: "start", leaves: "c", still: "a" },
+            { tag: "from the middle, end anchor", anchor: "end", leaves: "b", still: "c" },
+        ];
+    }
+    function test_leaving_an_edge_keeps_the_anchor_side_still(data) {
+        const l = layout({ right: edge(data.anchor, ["a", "b", "c"], [24, 8, 16, 24]) });
+        const out = Layout.send(l, data.leaves, "", fit(100));
+        compare(Layout.edgeOf(out, data.leaves), "");
+        compare(out.right.gaps.length, 3);
+        const sizes = items => items.map(() => 100);
+        compare(at(Layout.place(out.right, sizes(out.right.items), 1000), data.still),
+                at(Layout.place(l.right, sizes(l.right.items), 1000), data.still));
+    }
+
+    // an edge left empty keeps its distance from the anchor end for the next
+    function test_an_emptied_edge_keeps_its_distance_from_the_anchor() {
+        const l = layout({ right: edge("end", ["a"], [24, 40]) });
+        const out = Layout.send(Layout.send(l, "a", "", fit(100)), "a", "right", fit(100));
+        compare(Layout.place(out.right, [100], 1000).a.pos, 860);  // 1000 - 40 - 100
+    }
+
+    // a drawer arriving where there is no room gets no separator to spare
+    function test_send_is_limited_by_drawers_at_their_largest() {
+        const l = layout({ right: edge("end", ["a", "b"], [24, 8, 300]), left: edge("end", ["c"], [24, 24]) });
+        const out = Layout.send(l, "c", "right", fit(300));     // 900 of drawers, 308 set already
+        compare(out.right.items, ["c", "a", "b"]);
+        compare(out.right.gaps, [24, 0, 8, 300]);
+    }
+
+    // a drawer sent to its own edge stays put
+    function test_send_to_its_own_edge_changes_nothing() {
+        const l = layout({ right: edge("end", ["a", "b"], [24, 8, 24]) });
+        compare(Layout.send(l, "b", "right", fit(100)), l);
+    }
+
+    // ── edits never leave a drawer on two edges ──
+    function test_every_edit_keeps_each_drawer_in_one_place() {
         let seed = 7;
-        function rnd(n) { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; }
-        for (let run = 0; run < 500; run++) {
-            const e = { anchor: ["top", "center", "bottom"][rnd(3)], offset: rnd(600), spacing: rnd(40), margin: 8 };
-            const ds = [];
-            for (let i = 0, n = 1 + rnd(4); i < n; i++)
-                ds.push({ id: "d" + i, rank: i, live: 40 + rnd(900) });
-            const out = Layout.place(e, ds, screenH);
-            const segs = ds.map(d => out[d.id]).sort((a, b) => a.y - b.y);
-            const why = JSON.stringify(e) + " " + JSON.stringify(ds);
-            verify(segs[0].y >= 8, "top off screen: " + why);
-            verify(segs[segs.length - 1].y + segs[segs.length - 1].h <= screenH - 8 + 1e-9, "bottom off screen: " + why);
-            for (let i = 1; i < segs.length; i++)
-                verify(segs[i].y >= segs[i - 1].y + segs[i - 1].h - 1e-9, "overlap: " + why);
-            for (const s of segs) verify(s.h > 0, "empty segment: " + why);
+        const rnd = n => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+        let l = Layout.normalize(null, ["a", "b", "c"]);
+        const ids = ["a", "b", "c"], targets = Layout.EDGES.concat([""]);
+        for (let i = 0; i < 400; i++) {
+            const id = ids[rnd(3)];
+            const e = Layout.edgeOf(l, id);
+            switch (rnd(5)) {
+            case 0: l = Layout.send(l, id, targets[rnd(5)], fit(250)); break;
+            case 1: if (e) l = Layout.move(l, id, rnd(81) - 40, fit(250)); break;
+            case 2: if (e) l = Layout.swap(l, id, rnd(2) ? 1 : -1); break;
+            case 3: if (e) l = Layout.resize(l, e, rnd(l[e].gaps.length), rnd(81) - 40, fit(250)); break;
+            case 4: l = Layout.setAnchor(l, Layout.EDGES[rnd(4)], ["start", "center", "end"][rnd(3)]); break;
+            }
+            const seen = [];
+            for (const x of Layout.EDGES) {
+                compare(l[x].gaps.length, l[x].items.length + 1, "step " + i);
+                for (const g of l[x].gaps) verify(g >= 0, "step " + i + ": negative separator");
+                seen.push(...l[x].items);
+            }
+            compare(seen.length, new Set(seen).size, "step " + i + ": " + JSON.stringify(l));
         }
-    }
-
-    // a panel or strip shorter than its segment hugs the anchor end; a longer
-    // one is cut to the segment, so it can never reach a neighbour
-    function test_span_inside_a_segment_data() {
-        return [
-            { tag: "bottom", anchor: "bottom", len: 120, y: 380, h: 120 },  // 100 + 400 - 120
-            { tag: "top", anchor: "top", len: 120, y: 100, h: 120 },
-            { tag: "center", anchor: "center", len: 120, y: 240, h: 120 },  // 100 + (400 - 120) / 2
-            { tag: "too long", anchor: "bottom", len: 900, y: 100, h: 400 },
-        ];
-    }
-    function test_span_inside_a_segment(data) {
-        const span = Layout.span({ y: 100, h: 400 }, data.anchor, data.len);
-        compare(span.y, data.y);
-        compare(span.h, data.h);
     }
 }

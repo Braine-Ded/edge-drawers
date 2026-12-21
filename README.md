@@ -1,15 +1,15 @@
 # Edge drawers
 
-Slide-out drawers on the edges of the screen for the Ryoku shell. Drawers on
-the same edge share it: each gets its own stretch of the edge, so they never
-overlap and their hover zones never fight. Turn each drawer on or off, and
-choose its edge and order, in **Ryoku Settings > Add-ons > Edge drawers**.
-Everything else is in each drawer's own settings (the gear).
+Slide-out drawers on the edges of the screen for the Ryoku shell. Put any
+drawer on any of the four edges, in any order, or turn it off, in the
+**Arrange view**: open it from a drawer's gear ("Arrange drawers…") or with
+`qs -c shell ipc call edgeDrawers arrange`. Everything else is in each
+drawer's own settings (the gear).
 
 There are two drawers: a todo list and a system monitor.
 By default both sit on the right edge, the system drawer above the todo list.
 
-The todo list: Hover the bottom of the right screen edge to
+The todo list: hover its stretch of the screen edge to
 peek, click inside to keep it open, and it slides away when you leave (all of
 that is configurable).
 
@@ -57,17 +57,20 @@ graphs of the last 60 seconds.
 
 ## Layout
 
-- Each edge has one order (top to bottom), an anchor (top, center or bottom),
-  a distance from that end, and the space between drawers. They are in
-  Ryoku Settings > Add-ons > Edge drawers. A drawer's own settings only set
-  its edge and its position on it ("Position, from the top").
-- Drawers on an edge stack at their real height, exactly that space apart.
-  When one grows (more tasks), the others shift to make room.
-- A drawer's strip or hover zone is exactly as tall as the drawer.
+- On the left and right edges drawers stack; on the top and bottom they sit
+  side by side and drop down or up.
+- Each edge holds its drawers in order with a separator before, between and
+  after them. Its anchor (start, center or end) picks the separator that
+  stretches to fill what is left; you set the others. A drawer that grows
+  (more tasks) pushes only the drawers beyond it, away from the anchor.
+- Too long for the screen: the separators you set shrink first, then the
+  drawers. In the Arrange view separators only grow as far as fits with
+  every drawer at its largest.
+- A drawer's strip or hover zone is exactly as long as the drawer.
 - A settings page taller than the drawer grows away from the anchor, over
   its neighbour, only while it is open; nothing else moves.
-- A distance from the end too large for the stack to fit stops it at the far
-  end of the screen.
+- Edges keep out of the space Ryoku's bar and dock reserve.
+- New drawers that arrive with an update start off.
 - Optional edge strip: a thin visible handle that marks where a drawer is,
   with or without its name. While it is on, it is the only trigger, and it can
   open on click instead of hover.
@@ -81,7 +84,13 @@ Ryoku Hub > Keybinds:
     qs -c shell ipc call edgeDrawers toggle system
 
 The same target takes `open`, `close`, `settings` and `state`, each with the
-drawer's name. `ryoku-shell plugin edge-drawers` opens a centred quick view of
+drawer's name, and `arrange`.
+
+In the Arrange view: Tab moves between drawers and separators; an arrow along
+the edge moves a drawer (its two separators trade) or resizes a separator
+(Ctrl: 1 px); Shift+arrow swaps a drawer with its neighbour; Alt+arrow sends it
+to that edge; A cycles the edge's anchor; X or Delete turns a drawer off;
+Enter or Escape saves and leaves. Dragging works too. `ryoku-shell plugin edge-drawers` opens a centred quick view of
 the todo list.
 
 ## Why the service draws the drawers

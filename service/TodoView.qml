@@ -99,7 +99,9 @@ Item {
         + Math.max(1, Math.min(root.ordered.length, root.cfg.maxRows)) * root.rowH
         + 6 + footer.height
     // at 5 rows: the least the settings and help pages get
-    readonly property real minPageHeight: header.height + 8 + field.height + 8 + 5 * root.rowH + 6 + footer.height
+    function heightFor(rows) { return header.height + 8 + field.height + 8 + rows * root.rowH + 6 + footer.height; }
+    readonly property real minPageHeight: root.heightFor(5)
+    readonly property real maxHeight: root.heightFor(root.cfg.maxRows)
 
     component IconButton: Text {
         id: ib

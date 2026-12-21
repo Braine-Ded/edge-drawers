@@ -33,11 +33,9 @@ Item {
         onPageChanged: if (page !== "settings" && root.service) root.service.commit()
         function close() { closer.running = true; }
         readonly property var cfg: root.todo ? root.todo.cfg : ({})
-        readonly property var place: root.todo ? root.todo.place : ({})
         readonly property string label: "TODO"
         function set(k, v) { if (root.todo) root.todo.set(k, v); }
-        function setEdge(e) { if (root.todo) root.todo.setEdge(e); }
-        function moveTo(r) { if (root.todo) root.todo.moveTo(r); }
+        function arrange() { if (root.todo) { root.todo.arrange(); closer.running = true; } }
         function resetSettings() { if (root.todo) root.todo.resetSettings(); }
     }
     Process { id: closer; command: ["ryoku-shell", "plugin", "edge-drawers"] }

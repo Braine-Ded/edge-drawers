@@ -1,69 +1,181 @@
 .pragma library
-// Where each drawer on one edge goes, and in what order. No I/O: Drawer.qml
-// and Main.qml feed it the edge's settings, the drawers and the screen height.
+// The edge layout (ADR-0004). No I/O: Main.qml holds the layout, Drawer.qml
+// and ArrangeView.qml ask it where things go.
 //
-// edge:    { anchor: "top"|"center"|"bottom", offset, spacing, margin }
-// drawers: [{ id, rank, live }]  rank = place in the edge's order, live = its
-//          height at rest (its list, not its settings page)
-// returns: { <id>: { y, h } }, each drawer's own span: its strip and hover
-//          zone fill it, and neighbours are exactly `spacing` apart
+// layout: { top|right|bottom|left: { anchor, items, gaps } }
+//   anchor: "start" (top or left end) | "center" | "end" (bottom or right end)
+//   items:  drawer ids, from the start of the edge to its end
+//   gaps:   the N+1 separators in px: before, between and after the drawers.
+//           The stretching one(s) keep a value but it plays no part.
+// A drawer is on at most one edge; on none, it is off.
+//
+// Edits return a new layout. `fit` bounds how far separators may grow:
+//   { length: { <edge>: px }, max: { <edge>: { <id>: largest length } } }
 
-function place(edge, drawers, screenH) {
-    const list = drawers.slice().sort((a, b) => a.rank - b.rank || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-    let hs = list.map(d => d.live);
-    // too tall for the screen: shrink every drawer by the same share, so the
-    // stack fits between the margins and keeps its proportions
-    const room = screenH - 2 * edge.margin;
-    const gap = Math.min(edge.spacing, room / (4 * list.length));
-    const gaps = gap * (list.length - 1);
-    const sum = hs.reduce((a, b) => a + b, 0);
-    if (sum + gaps > room) hs = hs.map(h => h * (room - gaps) / sum);
-    const block = hs.reduce((a, b) => a + b, 0) + gaps;
-    let y = edge.anchor === "top" ? edge.offset
-        : edge.anchor === "center" ? (screenH - block) / 2
-        : screenH - edge.offset - block;
-    // a distance from the end too large to fit stops the stack at the far end
-    y = Math.max(edge.margin, Math.min(y, screenH - edge.margin - block));
+var EDGES = ["top", "right", "bottom", "left"];
+var ANCHORS = ["start", "center", "end"];
+var JOIN_GAP = 8;     // before a drawer that joins an edge
+var EDGE_GAP = 24;    // an edge's outer separators when nothing says otherwise
+
+function _sum(a) { return a.reduce((x, y) => x + y, 0); }
+function _copy(layout) { return JSON.parse(JSON.stringify(layout)); }
+function _gap(v) { const n = Number(v); return isFinite(n) && n > 0 ? Math.round(n) : 0; }
+
+// the separators that stretch, for an edge with n drawers
+function stretching(anchor, n) {
+    return anchor === "start" ? [n] : anchor === "center" ? [0, n] : [0];
+}
+
+function edgeOf(layout, id) {
+    for (const e of EDGES) if (layout[e].items.indexOf(id) >= 0) return e;
+    return "";
+}
+
+// a stored layout made whole: every edge, valid anchors and separators, each
+// known drawer at most once, unknown ones gone (with the separator after them)
+function normalize(stored, ids) {
+    const seen = {};
     const out = {};
-    list.forEach((d, i) => {
-        out[d.id] = { y: y, h: hs[i] };
-        y += hs[i] + gap;
+    for (const e of EDGES) {
+        const s = stored && stored[e] && typeof stored[e] === "object" ? stored[e] : {};
+        const raw = Array.isArray(s.items) ? s.items : [];
+        const rawGaps = Array.isArray(s.gaps) && s.gaps.length === raw.length + 1 ? s.gaps : null;
+        const items = [], gaps = [rawGaps ? _gap(rawGaps[0]) : EDGE_GAP];
+        raw.forEach((id, i) => {
+            if (ids.indexOf(id) < 0 || seen[id]) return;
+            seen[id] = true;
+            items.push(id);
+            gaps.push(rawGaps ? _gap(rawGaps[i + 1]) : JOIN_GAP);
+        });
+        if (!rawGaps && items.length > 0) gaps[gaps.length - 1] = EDGE_GAP;
+        out[e] = { anchor: ANCHORS.indexOf(s.anchor) >= 0 ? s.anchor : "end", items: items, gaps: gaps };
+    }
+    return out;
+}
+
+// where each drawer on one edge goes: { <id>: { pos, len } }, pos measured
+// from the start of the edge. sizes: each drawer's length, in item order.
+// Too long to fit: the set separators shrink by the same share, then the
+// drawers; nothing leaves the edge.
+function place(edge, sizes, length) {
+    const st = stretching(edge.anchor, edge.items.length);
+    let g = edge.gaps.map((v, i) => st.indexOf(i) >= 0 ? 0 : v);
+    let s = sizes.slice();
+    const gs = _sum(g), ss = _sum(s);
+    if (gs + ss > length) {
+        const over = gs + ss - length;
+        if (over <= gs) g = g.map(v => v * (gs - over) / gs);
+        else { g = g.map(() => 0); s = s.map(v => v * length / ss); }
+    }
+    const free = length - _sum(g) - _sum(s);
+    for (const i of st) g[i] += free / st.length;
+    const out = {};
+    let pos = 0;
+    edge.items.forEach((id, i) => {
+        pos += g[i];
+        out[id] = { pos: pos, len: s[i] };
+        pos += s[i];
     });
     return out;
 }
 
-// a panel or strip of length `len` inside span `seg`, at the anchor's end
+// how much the set separators of `edge` may still grow, with every drawer on
+// it at its largest
+function _room(layout, edge, fit) {
+    const e = layout[edge];
+    const st = stretching(e.anchor, e.items.length);
+    const set = _sum(e.gaps.filter((v, i) => st.indexOf(i) < 0));
+    const max = _sum(e.items.map(id => fit.max[edge][id] || 0));
+    return Math.max(0, fit.length[edge] - max - set);
+}
+
+// move drawer `id` by `delta` px toward the end of its edge: the separators
+// on either side trade, so nothing else moves. Beside the stretching one, the
+// other alone changes.
+function move(layout, id, delta, fit) {
+    const edge = edgeOf(layout, id);
+    if (!edge) return layout;
+    const e = layout[edge];
+    const i = e.items.indexOf(id);
+    const st = stretching(e.anchor, e.items.length);
+    const before = st.indexOf(i) < 0, after = st.indexOf(i + 1) < 0;
+    if (!before && !after) return layout;
+    let d = delta;
+    if (before) d = Math.max(d, -e.gaps[i]);
+    if (after) d = Math.min(d, e.gaps[i + 1]);
+    const room = _room(layout, edge, fit);
+    if (!before) d = Math.max(d, -room);
+    if (!after) d = Math.min(d, room);
+    const out = _copy(layout);
+    if (before) out[edge].gaps[i] += d;
+    if (after) out[edge].gaps[i + 1] -= d;
+    return out;
+}
+
+// separator `k` of `edge` grows by `delta`; the stretching one gives or takes
+function resize(layout, edge, k, delta, fit) {
+    const e = layout[edge];
+    if (k < 0 || k >= e.gaps.length || stretching(e.anchor, e.items.length).indexOf(k) >= 0) return layout;
+    const out = _copy(layout);
+    out[edge].gaps[k] = Math.max(0, e.gaps[k] + Math.min(delta, _room(layout, edge, fit)));
+    return out;
+}
+
+// swap drawer `id` with its neighbour toward the start (-1) or end (+1); the
+// separators stay where they are
+function swap(layout, id, dir) {
+    const edge = edgeOf(layout, id);
+    if (!edge) return layout;
+    const items = layout[edge].items;
+    const i = items.indexOf(id), j = i + dir;
+    if (j < 0 || j >= items.length) return layout;
+    const out = _copy(layout);
+    out[edge].items[i] = items[j];
+    out[edge].items[j] = id;
+    return out;
+}
+
+// drawer `id` to edge `to` ("" = off). It joins at the end away from the
+// anchor, JOIN_GAP from its neighbour, as far as there is room.
+function send(layout, id, to, fit) {
+    const from = edgeOf(layout, id);
+    if (from === to) return layout;
+    const out = _copy(layout);
+    if (from) {
+        // its two separators merge, so the drawers on the anchor side stay put
+        const e = out[from];
+        const i = e.items.indexOf(id);
+        const st = stretching(e.anchor, e.items.length);
+        const a = e.gaps[i], b = e.gaps[i + 1];
+        e.items.splice(i, 1);
+        e.gaps.splice(i, 2, st.indexOf(i) >= 0 ? b : st.indexOf(i + 1) >= 0 ? a : a + b);
+    }
+    if (!to) return out;
+    const e = out[to];
+    const n = e.items.length;
+    if (n === 0) {
+        // an empty edge's one separator becomes the distance from the anchor end
+        e.items = [id];
+        e.gaps = [e.gaps[0], e.gaps[0]];
+        return out;
+    }
+    const k = e.anchor === "end" ? 1 : n;
+    if (e.anchor === "end") e.items.unshift(id); else e.items.push(id);
+    e.gaps.splice(k, 0, 0);
+    e.gaps[k] = Math.min(JOIN_GAP, _room(out, to, fit));
+    return out;
+}
+
+function setAnchor(layout, edge, anchor) {
+    if (ANCHORS.indexOf(anchor) < 0 || layout[edge].anchor === anchor) return layout;
+    const out = _copy(layout);
+    out[edge].anchor = anchor;
+    return out;
+}
+
+// a strip or panel of length `len` inside segment `seg`, at the anchor's end
 function span(seg, anchor, len) {
-    const h = Math.min(len, seg.h);
-    const k = anchor === "top" ? 0 : anchor === "center" ? 0.5 : 1;
-    return { y: seg.y + (seg.h - h) * k, h: h };
-}
-
-// ── order ──
-// Each edge stores one order, top to bottom, as drawer ids joined by commas,
-// so two drawers can never share a place. Ids it doesn't name go last, by id.
-
-function _names(list) {
-    const seen = {};
-    return String(list || "").split(",").map(s => s.trim()).filter(s => s && !seen[s] && (seen[s] = true));
-}
-
-// the drawers `ids`, in the order `list` gives them
-function order(list, ids) {
-    const names = _names(list);
-    const listed = names.filter(n => ids.indexOf(n) >= 0);
-    const rest = ids.filter(id => listed.indexOf(id) < 0).sort();
-    return listed.concat(rest);
-}
-
-// `list` with drawer `id` moved to place `to` among the drawers `ids` (those
-// on its edge); drawers elsewhere keep their place in the list
-function move(list, ids, id, to) {
-    const all = order(list, _names(list).concat(ids));
-    const onEdge = order(list, ids).filter(x => x !== id);
-    const at = Math.max(0, Math.min(onEdge.length, to));
-    const next = onEdge.slice(0, at).concat([id], onEdge.slice(at));
-    // refill the slots the edge's drawers held, in their new order
-    let k = 0;
-    return all.map(x => ids.indexOf(x) >= 0 ? next[k++] : x).join(",");
+    const l = Math.min(len, seg.len);
+    const k = anchor === "start" ? 0 : anchor === "center" ? 0.5 : 1;
+    return { pos: seg.pos + (seg.len - l) * k, len: l };
 }

@@ -13,18 +13,17 @@ import "layout.js" as Layout
 // the pointer, so the drawers are drawn here, once per shell (the first service
 // instance to load wins; see leader.js), on every screen.
 //
-// Settings live in plugins.json like every plugin's. The organising ones (which
-// drawers, which edge, the order, each edge's anchor) are declared in the
-// manifest, so Ryoku Settings > Add-ons shows them; each drawer's own settings
-// are one object under its id, edited in the drawer.
+// Settings live in plugins.json like every plugin's: the layout of the four
+// edges (layout.js, ADR-0004), edited in the Arrange view, and each drawer's
+// own settings, one object under its id, edited in the drawer.
 Item {
     id: svc
 
     property var pluginApi
 
     // ── drawers ──
-    // To add a drawer: a DrawerCtl here, its defaults below, and its organising
-    // settings (<id>On, <id>Edge, <id>Order) in the manifest.
+    // To add a drawer: a DrawerCtl here and its defaults below. It starts off;
+    // the user places it in the Arrange view.
     DrawerCtl {
         id: todoCtl
         svc: svc
@@ -43,12 +42,7 @@ Item {
 
     // ── settings ──
     readonly property var defaults: ({
-        org: {
-            todoOn: true, todoEdge: "right",
-            systemOn: true, systemEdge: "right",
-            rightOrder: "system,todo", rightAnchor: "bottom", rightOffset: 24, rightSpacing: 8,
-            leftOrder: "system,todo", leftAnchor: "bottom", leftOffset: 24, leftSpacing: 8
-        },
+        layout: { right: { anchor: "end", items: ["system", "todo"], gaps: [24, 8, 24] } },
         drawers: {
             todo: {
                 gap: 8, width: 360, maxRows: 10, radius: 16, opacity: 96, fontSize: 13, accentBorder: false,
@@ -111,21 +105,36 @@ Item {
     }
 
     // ── layout ──
-    // the segment of one edge each enabled drawer on it owns, on a screen of
-    // height screenH
-    function enabledOn(edge) { return svc.drawers.filter(d => d.enabled && svc.cfg.org[d.drawerId + "Edge"] === edge); }
-    // the enabled drawers on an edge, top to bottom, in the edge's one order
-    function idsOn(edge) { return Layout.order(svc.cfg.org[edge + "Order"], svc.enabledOn(edge).map(d => d.drawerId)); }
-    function moveDrawer(id, rank) {
-        const edge = svc.cfg.org[id + "Edge"];
-        svc.set(edge + "Order", Layout.move(svc.cfg.org[edge + "Order"], svc.idsOn(edge), id, rank));
+    readonly property var layout: Layout.normalize(svc.cfg.layout, svc.drawers.map(d => d.drawerId))
+    function edgeOf(id) { return Layout.edgeOf(svc.layout, id); }
+    function setLayout(l) { svc.set("layout", l); }
+    // each drawer's segment on `edge`, `length` px long
+    function segments(edge, length) {
+        const e = svc.layout[edge];
+        return Layout.place(e, e.items.map(id => svc.drawer(id).length(edge)), length);
     }
-    function layoutFor(edge, screenH) {
-        const ids = svc.idsOn(edge);
-        if (ids.length === 0) return {};
-        const o = svc.cfg.org;
-        return Layout.place({ anchor: o[edge + "Anchor"], offset: o[edge + "Offset"], spacing: o[edge + "Spacing"], margin: 8 },
-            ids.map((id, i) => ({ id: id, rank: i, live: svc.drawer(id).live })), screenH);
+    // how far edits may go on a screen of the given size (see layout.js)
+    function fit(w, h) {
+        const f = { length: {}, max: {} };
+        for (const e of Layout.EDGES) {
+            f.length[e] = e === "top" || e === "bottom" ? w : h;
+            f.max[e] = {};
+            for (const d of svc.drawers) f.max[e][d.drawerId] = d.maxLength(e);
+        }
+        return f;
+    }
+
+    // ── the Arrange view ──
+    // shown on one screen; leaving it saves
+    property string arrangeScreen: Leader.state.arrangeScreen || ""
+    onArrangeScreenChanged: Leader.state.arrangeScreen = svc.arrangeScreen
+    function arrange() {
+        for (const d of svc.drawers) d.close();
+        svc.arrangeScreen = svc.focusedScreenName();
+    }
+    function endArrange() {
+        svc.arrangeScreen = "";
+        svc.commit();
     }
 
     // ── tasks ──
@@ -159,19 +168,28 @@ Item {
         active: svc.isLeader
         sourceComponent: Component {
             Item {
+                // every drawer, loaded while it is on an edge; a layout edit
+                // moves a drawer's windows, it does not rebuild them
                 Repeater {
-                    model: svc.drawers.filter(d => d.enabled)
-                    delegate: Item {
+                    model: svc.drawers
+                    delegate: Loader {
                         id: slot
                         required property var modelData
-                        Variants {
-                            model: Quickshell.screens
-                            Drawer {
-                                ctl: slot.modelData
-                                svc: svc
+                        active: slot.modelData.enabled
+                        sourceComponent: Component {
+                            Variants {
+                                model: Quickshell.screens
+                                Drawer {
+                                    ctl: slot.modelData
+                                    svc: svc
+                                }
                             }
                         }
                     }
+                }
+                Variants {
+                    model: Quickshell.screens.filter(s => s.name === svc.arrangeScreen)
+                    ArrangeView { svc: svc }
                 }
                 IpcHandler {
                     target: "edgeDrawers"
@@ -183,6 +201,7 @@ Item {
                         if (d) { d.page = "settings"; d.open(svc.focusedScreenName(), "key"); }
                     }
                     function state(name: string): string { const d = svc.drawer(name); return !d ? "unknown" : d.mode === "" ? "closed" : d.mode; }
+                    function arrange(): void { if (svc.arrangeScreen) svc.endArrange(); else svc.arrange(); }
                 }
             }
         }

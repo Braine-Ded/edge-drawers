@@ -12,7 +12,9 @@ Item {
     property int commits: 0
     QtObject {
         id: fakeSvc
-        property var cfg: ({ org: { todoOn: true, todoEdge: "right", todoOrder: 1, rightAnchor: "bottom", rightOffset: 0, rightSpacing: 0 }, todo: {} })
+        property var cfg: ({ todo: {} })
+        property var layout: ({ right: { anchor: "end", items: ["todo"], gaps: [24, 24] } })
+        function edgeOf() { return "right"; }
         function commit() { top.commits++; }
         function closeKeyed() {}
         function focusedScreenName() { return ""; }

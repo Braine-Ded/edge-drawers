@@ -4,8 +4,8 @@ import QtQuick.Controls
 import Ryoku.PluginKit.Singletons
 
 // A drawer's settings page. Every control goes through the drawer's DrawerCtl,
-// which writes plugins.json with ryoku-plugins-place. The Placement rows are the
-// same fields Ryoku Settings > Add-ons > Edge drawers shows.
+// which writes plugins.json with ryoku-plugins-place. Where the drawer sits is
+// set in the Arrange view.
 FocusScope {
     id: root
 
@@ -178,6 +178,21 @@ FocusScope {
             }
         }
     }
+    // a row that does something: Enter, Space or a click
+    component Action: Item {
+        id: ac
+        property string label: ""
+        signal activated()
+        readonly property bool kbd: true
+        function nudge(d) {}
+        function activate() { ac.activated(); }
+        width: parent ? parent.width : 0
+        height: root.fs * 2.4
+        Mark { visible: root.current === ac }
+        RowLabel { anchors.left: parent.left; anchors.leftMargin: 6; anchors.verticalCenter: parent.verticalCenter; text: ac.label; color: Theme.accent }
+        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ac.activated() }
+    }
+
     component Toggle: Item {
         id: tg
         property string label: ""
@@ -272,10 +287,7 @@ FocusScope {
             width: flick.width - 6
 
             Heading { text: "Placement" }
-            // the edge's layout (anchor, distance, spacing, order) is in Ryoku
-            // Settings > Add-ons; here only where this drawer sits
-            Choice { label: "Edge"; value: root.ctl.place.edge; options: [["left", "Left"], ["right", "Right"]]; onPick: v => root.ctl.setEdge(v) }
-            Stepper { visible: root.ctl.place.count > 1; label: "Position, from the top"; value: root.ctl.place.rank + 1; from: 1; to: Math.max(1, root.ctl.place.count); step: 1; suffix: " of " + root.ctl.place.count; onPick: v => root.ctl.moveTo(v - 1) }
+            Action { label: "Arrange drawers…"; onActivated: root.ctl.arrange() }
             Stepper { label: "Gap from screen edge"; value: root.cfg.gap; from: 0; to: 48; step: 2; suffix: " px"; onPick: v => root.ctl.set("gap", v) }
 
             Heading { text: "Look" }
@@ -297,7 +309,7 @@ FocusScope {
 
             Heading { text: "Behaviour" }
             Stepper { label: "Hover zone depth"; value: root.cfg.hoverThickness; from: 1; to: 40; step: 1; suffix: " px"; onPick: v => root.ctl.set("hoverThickness", v) }
-            Choice { label: "Hover zone length"; value: root.cfg.hoverLength; options: [["drawer", "Drawer height"], ["edge", "Whole edge (alone)"]]; onPick: v => root.ctl.set("hoverLength", v) }
+            Choice { label: "Hover zone length"; value: root.cfg.hoverLength; options: [["drawer", "Drawer length"], ["edge", "Whole edge (alone)"]]; onPick: v => root.ctl.set("hoverLength", v) }
             Stepper { label: "Open delay"; value: root.cfg.openDelay; from: 0; to: 1000; step: 50; suffix: " ms"; onPick: v => root.ctl.set("openDelay", v) }
             Toggle { label: "Keep open after a click"; value: root.cfg.pinOnClick; onPick: v => root.ctl.set("pinOnClick", v) }
             Toggle { label: "Close when the mouse leaves"; value: root.cfg.closeOnLeave; onPick: v => root.ctl.set("closeOnLeave", v) }

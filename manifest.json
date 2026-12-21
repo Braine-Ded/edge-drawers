@@ -1,7 +1,7 @@
 {
   "id": "edge-drawers",
   "name": "Edge drawers",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "author": "Braine-Ded <236178851+Braine-Ded@users.noreply.github.com>",
   "description": "Slide-out drawers on the screen edges that share an edge without overlapping: a todo list with full keyboard control, and a system monitor (CPU, GPU, memory, disks, network, battery, top processes).",
   "license": "MIT",
@@ -15,6 +15,7 @@
   },
   "files": [
     "service/Store.qml",
+    "service/ArrangeView.qml",
     "service/Drawer.qml",
     "service/DrawerCtl.qml",
     "service/TodoBody.qml",
@@ -60,171 +61,6 @@
     ]
   },
   "metadata": {
-    "settings": [
-      {
-        "key": "systemOn",
-        "type": "toggle",
-        "label": "System drawer",
-        "group": "Drawers",
-        "default": true
-      },
-      {
-        "key": "systemEdge",
-        "type": "choice",
-        "label": "System: edge",
-        "group": "Drawers",
-        "default": "right",
-        "options": [
-          {
-            "value": "left",
-            "label": "Left"
-          },
-          {
-            "value": "right",
-            "label": "Right"
-          }
-        ]
-      },
-      {
-        "key": "todoOn",
-        "type": "toggle",
-        "label": "Todo drawer",
-        "group": "Drawers",
-        "default": true
-      },
-      {
-        "key": "todoEdge",
-        "type": "choice",
-        "label": "Todo: edge",
-        "group": "Drawers",
-        "default": "right",
-        "options": [
-          {
-            "value": "left",
-            "label": "Left"
-          },
-          {
-            "value": "right",
-            "label": "Right"
-          }
-        ]
-      },
-      {
-        "key": "rightOrder",
-        "type": "choice",
-        "label": "Right edge: order, top to bottom",
-        "group": "Right edge",
-        "default": "system,todo",
-        "options": [
-          {
-            "value": "system,todo",
-            "label": "System, Todo"
-          },
-          {
-            "value": "todo,system",
-            "label": "Todo, System"
-          }
-        ]
-      },
-      {
-        "key": "rightAnchor",
-        "type": "choice",
-        "label": "Right edge: anchor",
-        "group": "Right edge",
-        "default": "bottom",
-        "options": [
-          {
-            "value": "top",
-            "label": "Top"
-          },
-          {
-            "value": "center",
-            "label": "Center"
-          },
-          {
-            "value": "bottom",
-            "label": "Bottom"
-          }
-        ]
-      },
-      {
-        "key": "rightOffset",
-        "type": "slider",
-        "label": "Right edge: distance from end (px)",
-        "group": "Right edge",
-        "default": 24,
-        "min": 0,
-        "max": 400,
-        "step": 8
-      },
-      {
-        "key": "rightSpacing",
-        "type": "slider",
-        "label": "Right edge: space between drawers (px)",
-        "group": "Right edge",
-        "default": 8,
-        "min": 0,
-        "max": 48,
-        "step": 2
-      },
-      {
-        "key": "leftOrder",
-        "type": "choice",
-        "label": "Left edge: order, top to bottom",
-        "group": "Left edge",
-        "default": "system,todo",
-        "options": [
-          {
-            "value": "system,todo",
-            "label": "System, Todo"
-          },
-          {
-            "value": "todo,system",
-            "label": "Todo, System"
-          }
-        ]
-      },
-      {
-        "key": "leftAnchor",
-        "type": "choice",
-        "label": "Left edge: anchor",
-        "group": "Left edge",
-        "default": "bottom",
-        "options": [
-          {
-            "value": "top",
-            "label": "Top"
-          },
-          {
-            "value": "center",
-            "label": "Center"
-          },
-          {
-            "value": "bottom",
-            "label": "Bottom"
-          }
-        ]
-      },
-      {
-        "key": "leftOffset",
-        "type": "slider",
-        "label": "Left edge: distance from end (px)",
-        "group": "Left edge",
-        "default": 24,
-        "min": 0,
-        "max": 400,
-        "step": 8
-      },
-      {
-        "key": "leftSpacing",
-        "type": "slider",
-        "label": "Left edge: space between drawers (px)",
-        "group": "Left edge",
-        "default": 8,
-        "min": 0,
-        "max": 48,
-        "step": 2
-      }
-    ]
+    "settings": []
   }
 }

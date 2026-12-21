@@ -12,17 +12,13 @@ QtObject {
     required property Component body     // the drawer's content (see Drawer.qml)
 
     readonly property var cfg: ctl.svc.cfg[ctl.drawerId]
-    readonly property bool enabled: ctl.svc.cfg.org[ctl.drawerId + "On"]
-    // where it sits: its edge and order, and that edge's settings
-    // rank: its place on the edge (0 = top), count: drawers on that edge
-    readonly property var place: {
-        const o = ctl.svc.cfg.org;
-        const e = o[ctl.drawerId + "Edge"];
-        const ids = ctl.svc.idsOn(e);
-        return { edge: e, rank: Math.max(0, ids.indexOf(ctl.drawerId)), count: ids.length, anchor: o[e + "Anchor"] };
-    }
-    function setEdge(edge) { ctl.svc.set(ctl.drawerId + "Edge", edge); }
-    function moveTo(rank) { ctl.svc.moveDrawer(ctl.drawerId, rank); }
+    // where it sits: its edge ("" = off), that edge's anchor, and how many
+    // drawers share the edge
+    readonly property string edge: ctl.svc.edgeOf(ctl.drawerId)
+    readonly property bool enabled: ctl.edge !== ""
+    readonly property string anchor: ctl.enabled ? ctl.svc.layout[ctl.edge].anchor : "end"
+    readonly property int count: ctl.enabled ? ctl.svc.layout[ctl.edge].items.length : 0
+    function arrange() { ctl.svc.arrange(); }
     function set(key, value) { ctl.svc.set(ctl.drawerId + "/" + key, value); }
     function resetSettings() {
         const d = ctl.svc.defaults.drawers[ctl.drawerId];
@@ -30,9 +26,14 @@ QtObject {
     }
     function commit() { ctl.svc.commit(); }
 
-    // its height at rest (its list, not its settings), which the window
-    // reports for the edge layout
-    property real live: 0
+    // its height at rest (its list, not its settings page) and at its
+    // largest, as its window reports them
+    property real restH: 200
+    property real maxH: 200
+    // its length along an edge: its height on the left and right, its width
+    // on the top and bottom
+    function length(edge) { return edge === "left" || edge === "right" ? ctl.restH : ctl.cfg.width; }
+    function maxLength(edge) { return edge === "left" || edge === "right" ? ctl.maxH : ctl.cfg.width; }
 
     // "" closed | hover | pinned | key
     property string mode: Leader.drawer(ctl.drawerId).mode

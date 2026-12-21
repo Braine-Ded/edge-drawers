@@ -59,11 +59,10 @@ graphs of the last 60 seconds.
 
 - Each edge has an anchor (top, center or bottom), a distance from that end,
   and the space between drawers.
-- A drawer alone on its edge is as tall as its content, and so is its hover
-  zone or strip.
+- A drawer's strip or hover zone is as tall as the drawer itself.
 - Drawers sharing an edge stack in their order from the anchor. Each keeps a
-  fixed stretch as tall as the drawer at its fullest, so nothing moves as
-  content changes.
+  fixed stretch as tall as the drawer at its fullest and opens inside it, so
+  drawers never overlap and their stretches never move as content changes.
 - Optional edge strip: a thin visible handle that marks where a drawer is,
   with or without its name. While it is on, it is the only trigger, and it can
   open on click instead of hover.

@@ -68,10 +68,12 @@ PanelWindow {
     readonly property bool strip: win.cfg.strip
     readonly property bool clickOnly: win.strip && win.cfg.stripClick
     readonly property real stripW: win.cfg.stripLabel ? Math.max(18, win.cfg.stripThickness) : win.cfg.stripThickness
+    // "as long as the drawer" means the drawer as it opens now, not its whole
+    // segment, so strip and drawer always line up; both stay inside the segment
     readonly property var stripSpan: Layout.span(win.seg, win.ctl.place.anchor,
-        win.cfg.stripMatch ? win.seg.h : win.cfg.stripLabel ? Math.max(56, win.cfg.stripLength) : win.cfg.stripLength)
-    // without a strip, the hot zone is the segment, or the whole edge when the
-    // drawer has the edge to itself and asks for it
+        win.cfg.stripMatch ? win.liveH : win.cfg.stripLabel ? Math.max(56, win.cfg.stripLength) : win.cfg.stripLength)
+    // without a strip, the hot zone is the drawer's own span, or the whole
+    // edge when the drawer has the edge to itself and asks for it
     readonly property bool wholeEdge: !win.shared && win.cfg.hoverLength === "edge"
 
     // ── open / close ──
@@ -108,8 +110,8 @@ PanelWindow {
         id: trigger
         width: win.strip ? win.stripW : Math.max(1, win.cfg.hoverThickness)
         x: win.right ? win.width - width : 0
-        y: win.strip ? win.stripSpan.y : win.wholeEdge ? 0 : win.seg.y
-        height: win.strip ? win.stripSpan.h : win.wholeEdge ? win.height : win.seg.h
+        y: win.strip ? win.stripSpan.y : win.wholeEdge ? 0 : win.panelSpan.y
+        height: win.strip ? win.stripSpan.h : win.wholeEdge ? win.height : win.panelSpan.h
         HoverHandler {
             id: trigHover
             cursorShape: win.clickOnly && !win.shown ? Qt.PointingHandCursor : Qt.ArrowCursor

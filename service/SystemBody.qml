@@ -105,15 +105,18 @@ FocusScope {
     readonly property bool showGpu: body.cfg.showGpu && body.hw.gpu
     readonly property bool showBattery: body.cfg.showBattery && body.hw.battery
     readonly property bool showNet: body.cfg.showNet && body.hw.net
-    readonly property var disks: body.cfg.showDisks && body.s ? body.s.disks : []
+    // before the first reading, one empty row per known disk, so the drawer
+    // opens at its final size instead of growing as readings arrive
+    readonly property var disks: !body.cfg.showDisks ? [] : body.s ? body.s.disks : Array(body.hw.disks).fill(null)
     readonly property int diskRows: body.cfg.showDisks ? body.hw.disks : 0
     readonly property int rowCount: (body.cfg.showCpu ? 1 : 0) + (body.showGpu ? 1 : 0) + (body.cfg.showMem ? 1 : 0)
         + body.diskRows + (body.showNet ? 1 : 0) + (body.showBattery ? 1 : 0)
         + (body.cfg.showTop ? 4 : 0)
 
-    implicitHeight: body.ctl.page === "settings" ? Math.max(listCol.implicitHeight, header.height + 8 + 5 * body.rowH)
-        : listCol.implicitHeight
-    readonly property real fullHeight: header.height + 8 + Math.max(1, body.rowCount) * body.rowH
+    // its height comes from the hardware it has and the rows switched on, not
+    // from readings, so it is the same closed, opening and open
+    readonly property real fullHeight: header.height + Math.max(1, body.rowCount) * body.rowH
+    implicitHeight: body.ctl.page === "settings" ? Math.max(body.fullHeight, header.height + 5 * body.rowH) : body.fullHeight
 
     Keys.onPressed: event => {
         const ctrl = (event.modifiers & Qt.ControlModifier) && !(event.modifiers & (Qt.AltModifier | Qt.ShiftModifier));
@@ -273,9 +276,9 @@ FocusScope {
             delegate: ReadingRow {
                 id: dr
                 required property var modelData
-                label: dr.modelData.mount === "/" ? "Disk /" : dr.modelData.mount
-                value: body.bytes(dr.modelData.used) + " / " + body.bytes(dr.modelData.size)
-                Bar { anchors.verticalCenter: parent.verticalCenter; part: dr.modelData.used / dr.modelData.size }
+                label: !dr.modelData ? "Disk" : dr.modelData.mount === "/" ? "Disk /" : dr.modelData.mount
+                value: !dr.modelData ? "–" : body.bytes(dr.modelData.used) + " / " + body.bytes(dr.modelData.size)
+                Bar { anchors.verticalCenter: parent.verticalCenter; part: dr.modelData ? dr.modelData.used / dr.modelData.size : 0 }
             }
         }
         ReadingRow {

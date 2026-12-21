@@ -24,7 +24,7 @@ Item {
     readonly property var service: pluginApi ? pluginApi.mainInstance : null
     readonly property var todo: root.service ? root.service.drawer("todo") : null
 
-    // what the list and settings views drive here: a page switch and a close
+    // what the todo views drive here: a page switch and a close
     QtObject {
         id: shim
         property string mode: "key"
@@ -42,9 +42,7 @@ Item {
 
     readonly property bool ready: root.todo !== null && root.todo.cfg !== undefined
     implicitWidth: root.ready ? root.todo.cfg.width : 360
-    implicitHeight: !root.ready ? 200
-        : (shim.page === "settings" ? Math.min(560, views.item ? views.item.settingsHeight : 400)
-                                    : (views.item ? views.item.listHeight : 200))
+    implicitHeight: !root.ready ? 200 : Math.min(560, views.item ? views.item.implicitHeight : 200)
 
     onActiveChanged: {
         if (active) { shim.page = "list"; focusTimer.restart(); }
@@ -56,27 +54,12 @@ Item {
         id: views
         anchors.fill: parent
         active: root.ready
+        focus: true
         sourceComponent: Component {
-            Item {
-                readonly property real listHeight: list.implicitHeight
-                readonly property real settingsHeight: settings.implicitHeight
-                function focusInput() { list.focusInput(); }
-                TodoView {
-                    id: list
-                    anchors.fill: parent
-                    visible: shim.page === "list"
-                    ctl: shim
-                    cfg: root.todo.cfg
-                    todos: root.service.todos
-                    live: root.active
-                }
-                SettingsView {
-                    id: settings
-                    anchors.fill: parent
-                    visible: shim.page === "settings"
-                    ctl: shim
-                    cfg: root.todo.cfg
-                }
+            TodoBody {
+                ctl: shim
+                todos: root.service.todos
+                live: root.active
             }
         }
     }

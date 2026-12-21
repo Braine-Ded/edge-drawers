@@ -23,8 +23,11 @@ that is configurable).
   | Enter | add what you typed, or tick the selected task if the field is empty |
   | Ctrl+E | edit the selected task |
   | Ctrl+D | delete the selected task |
+  | Ctrl+Shift+D | clear done tasks (asks again if "Confirm before clearing" is on) |
   | Ctrl+Z | undo the last delete or clear (up to 20, until the shell restarts) |
-  | Escape | clear the field, then close the drawer |
+  | F1 or Ctrl+/ | show these keys (also the `?` button) |
+  | Ctrl+, | settings: Up/Down or Tab move, Left/Right change, Enter or Space flip |
+  | Escape | clear the field, go back from settings or keys, then close the drawer |
 
 - If the task file is ever damaged, it is copied to a dated
   `todos.corrupt-*.json` beside it before anything is written, and the drawer

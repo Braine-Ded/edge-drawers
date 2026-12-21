@@ -49,8 +49,17 @@ Item {
         const row = root.selectedIndex >= 0 ? listView.itemAtIndex(root.selectedIndex) : null;
         if (row) row.startEdit();
     }
+    // clears done tasks; with confirmClear on, the first call only asks
+    function clearDone() {
+        if ((root.todos ? root.todos.doneCount : 0) === 0) return;
+        if (root.cfg.confirmClear && !footer.armed) { footer.armed = true; disarm.restart(); return; }
+        footer.armed = false;
+        root.removed(root.todos.clearDone());
+    }
     function handleKey(event) {
         const ctrl = (event.modifiers & Qt.ControlModifier) && !(event.modifiers & (Qt.AltModifier | Qt.ShiftModifier));
+        const ctrlShift = (event.modifiers & Qt.ControlModifier) && (event.modifiers & Qt.ShiftModifier) && !(event.modifiers & Qt.AltModifier);
+        if (ctrlShift && event.key === Qt.Key_D) { root.clearDone(); event.accepted = true; return; }
         if (event.key === Qt.Key_Down || (ctrl && event.key === Qt.Key_J)) root.move(1);
         else if (event.key === Qt.Key_Up || (ctrl && event.key === Qt.Key_K)) root.move(-1);
         else if (ctrl && event.key === Qt.Key_E) root.editSelected();
@@ -89,9 +98,11 @@ Item {
     implicitHeight: header.height + 8 + (notice.visible ? notice.height + 8 : 0) + field.height + 8
         + Math.max(1, Math.min(root.ordered.length, root.cfg.maxRows)) * root.rowH
         + 6 + footer.height
-    // at its tallest: a full list, no notice
-    readonly property real fullHeight: header.height + 8 + field.height + 8
-        + root.cfg.maxRows * root.rowH + 6 + footer.height
+    // at its tallest (a full list, no notice), and at 5 rows, the least the
+    // settings and help pages get
+    function heightFor(rows) { return header.height + 8 + field.height + 8 + rows * root.rowH + 6 + footer.height; }
+    readonly property real fullHeight: root.heightFor(root.cfg.maxRows)
+    readonly property real minPageHeight: root.heightFor(5)
 
     component IconButton: Text {
         id: ib
@@ -138,6 +149,11 @@ Item {
                     color: Theme.dim
                     font.family: Theme.font
                     font.pixelSize: root.fs - 1
+                }
+                IconButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "help"
+                    onClicked: root.ctl.page = "help"
                 }
                 IconButton {
                     anchors.verticalCenter: parent.verticalCenter
@@ -393,7 +409,7 @@ Item {
                 elide: Text.ElideRight
                 text: root.undoHint ? "Ctrl+Z to undo"
                     : root.selectedIndex >= 0 ? "Enter tick, Ctrl+E edit, Ctrl+D delete"
-                    : "Up and Down to select a task"
+                    : "Up and Down to select, F1 for keys"
                 color: Theme.faint
                 font.family: Theme.font
                 font.pixelSize: root.fs - 2
@@ -403,7 +419,7 @@ Item {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 visible: (root.todos ? root.todos.doneCount : 0) > 0
-                text: footer.armed ? "Click again to clear" : "Clear done (" + (root.todos ? root.todos.doneCount : 0) + ")"
+                text: footer.armed ? "Again to clear" : "Clear done (" + (root.todos ? root.todos.doneCount : 0) + ")"
                 color: clearMa.containsMouse || footer.armed ? Theme.accent : Theme.dim
                 font.family: Theme.font
                 font.pixelSize: root.fs - 2
@@ -413,11 +429,7 @@ Item {
                     anchors.margins: -4
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        if (root.cfg.confirmClear && !footer.armed) { footer.armed = true; disarm.restart(); return; }
-                        footer.armed = false;
-                        root.removed(root.todos.clearDone());
-                    }
+                    onClicked: root.clearDone()
                 }
             }
         }

@@ -6,7 +6,7 @@ import Ryoku.PluginKit.Singletons
 // A drawer's settings page. Every control goes through the drawer's DrawerCtl,
 // which writes plugins.json with ryoku-plugins-place. The Placement rows are the
 // same fields Ryoku Settings > Add-ons > Edge drawers shows.
-Item {
+FocusScope {
     id: root
 
     required property var ctl
@@ -16,6 +16,40 @@ Item {
     function resetAll() { root.ctl.resetSettings(); }
 
     implicitHeight: head.height + 8 + body.implicitHeight
+
+    // ── keyboard ──
+    // Up/Down or Tab move between the visible settings, Left/Right change
+    // one, Enter or Space flips a switch or steps a choice
+    property Item current: null
+    function controls() { return body.children.filter(c => c.kbd === true && c.visible); }
+    function moveBy(d) {
+        const list = root.controls();
+        if (list.length === 0) return;
+        const at = list.indexOf(root.current);
+        root.current = list[at < 0 ? (d > 0 ? 0 : list.length - 1) : Math.max(0, Math.min(list.length - 1, at + d))];
+        // keep it in view
+        const y = root.current.y, h = root.current.height;
+        if (y < flick.contentY) flick.contentY = y;
+        else if (y + h > flick.contentY + flick.height) flick.contentY = y + h - flick.height;
+    }
+    onVisibleChanged: if (!root.visible) { root.current = null; flick.contentY = 0; }
+    Keys.onPressed: event => {
+        const ctrl = (event.modifiers & Qt.ControlModifier) && !(event.modifiers & (Qt.AltModifier | Qt.ShiftModifier));
+        const k = event.key;
+        if (k === Qt.Key_Down || k === Qt.Key_Tab || (ctrl && k === Qt.Key_J)) root.moveBy(1);
+        else if (k === Qt.Key_Up || k === Qt.Key_Backtab || (ctrl && k === Qt.Key_K)) root.moveBy(-1);
+        else if (root.current && (k === Qt.Key_Left || k === Qt.Key_Right)) root.current.nudge(k === Qt.Key_Right ? 1 : -1);
+        else if (root.current && (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Space)) root.current.activate();
+        else return;
+        event.accepted = true;
+    }
+    component Mark: Rectangle {
+        anchors.fill: parent
+        radius: 6
+        color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.12)
+        border.width: 1
+        border.color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.5)
+    }
 
     // ── controls ──
     component Heading: Text {
@@ -42,12 +76,17 @@ Item {
         property int step: 1
         property string suffix: ""
         signal pick(int v)
+        readonly property bool kbd: true
+        function nudge(d) { st.pick(Math.max(st.from, Math.min(st.to, st.value + d * st.step))); }
+        function activate() { st.nudge(1); }
         width: parent ? parent.width : 0
         height: root.fs * 2.4
-        RowLabel { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: st.label; width: parent.width - ctl.width - 8 }
+        Mark { visible: root.current === st }
+        RowLabel { anchors.left: parent.left; anchors.leftMargin: 6; anchors.verticalCenter: parent.verticalCenter; text: st.label; width: parent.width - ctl.width - 14 }
         Row {
             id: ctl
             anchors.right: parent.right
+            anchors.rightMargin: 4
             anchors.verticalCenter: parent.verticalCenter
             spacing: 4
             Repeater {
@@ -90,13 +129,19 @@ Item {
         property string value: ""
         property var options: []   // [[value, label], ...]
         signal pick(string v)
+        readonly property bool kbd: true
+        readonly property int at: ch.options.findIndex(o => o[0] === ch.value)
+        function nudge(d) { const i = Math.max(0, Math.min(ch.options.length - 1, ch.at + d)); if (i !== ch.at) ch.pick(ch.options[i][0]); }
+        function activate() { ch.pick(ch.options[(ch.at + 1) % ch.options.length][0]); }
         width: parent ? parent.width : 0
         height: root.fs * 2.4 + (wrap ? root.fs * 2.2 : 0)
         readonly property bool wrap: chips.implicitWidth > ch.width * 0.62
-        RowLabel { anchors.left: parent.left; y: (root.fs * 2.4 - height) / 2; text: ch.label }
+        Mark { visible: root.current === ch }
+        RowLabel { anchors.left: parent.left; anchors.leftMargin: 6; y: (root.fs * 2.4 - height) / 2; text: ch.label }
         Row {
             id: chips
             anchors.right: parent.right
+            anchors.rightMargin: 4
             y: ch.wrap ? root.fs * 2.2 : (root.fs * 2.4 - height) / 2
             spacing: 4
             Repeater {
@@ -135,12 +180,17 @@ Item {
         property string label: ""
         property bool value: false
         signal pick(bool v)
+        readonly property bool kbd: true
+        function nudge(d) { if ((d > 0) !== tg.value) tg.pick(d > 0); }
+        function activate() { tg.pick(!tg.value); }
         width: parent ? parent.width : 0
         height: root.fs * 2.4
-        RowLabel { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: tg.label; width: parent.width - sw.width - 8 }
+        Mark { visible: root.current === tg }
+        RowLabel { anchors.left: parent.left; anchors.leftMargin: 6; anchors.verticalCenter: parent.verticalCenter; text: tg.label; width: parent.width - sw.width - 14 }
         Rectangle {
             id: sw
             anchors.right: parent.right
+            anchors.rightMargin: 4
             anchors.verticalCenter: parent.verticalCenter
             width: root.fs * 3.2
             height: root.fs * 1.7

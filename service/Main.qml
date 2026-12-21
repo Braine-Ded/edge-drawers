@@ -32,12 +32,20 @@ Item {
         label: "TODO"
         body: Component { TodoBody { ctl: todoCtl; todos: store } }
     }
-    readonly property var drawers: [todoCtl]
+    DrawerCtl {
+        id: systemCtl
+        svc: svc
+        drawerId: "system"
+        label: "SYSTEM"
+        body: Component { SystemBody { ctl: systemCtl } }
+    }
+    readonly property var drawers: [systemCtl, todoCtl]
 
     // ── settings ──
     readonly property var defaults: ({
         org: {
             todoOn: true, todoEdge: "right", todoOrder: 2,
+            systemOn: true, systemEdge: "right", systemOrder: 1,
             rightAnchor: "bottom", rightOffset: 24, rightSpacing: 8,
             leftAnchor: "bottom", leftOffset: 24, leftSpacing: 8
         },
@@ -49,6 +57,14 @@ Item {
                 strip: false, stripClick: true, stripLabel: true, stripThickness: 6,
                 stripMatch: true, stripLength: 120, stripOpacity: 70,
                 sort: "open-first", hideDone: false, showDates: true, dateFormat: "relative", confirmClear: false
+            },
+            system: {
+                gap: 8, width: 340, radius: 16, opacity: 96, fontSize: 13, accentBorder: false,
+                hoverThickness: 6, hoverLength: "drawer", openDelay: 120, closeOnLeave: true,
+                closeDelay: 500, pinOnClick: true,
+                strip: true, stripClick: false, stripLabel: true, stripThickness: 6,
+                stripMatch: true, stripLength: 120, stripOpacity: 70,
+                showCpu: true, showGpu: true, showMem: true, showDisks: true, showNet: true, showBattery: true, showTop: true
             }
         }
     })

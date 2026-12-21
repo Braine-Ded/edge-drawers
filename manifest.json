@@ -1,9 +1,9 @@
 {
   "id": "edge-drawers",
   "name": "Edge drawers",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "author": "Braine-Ded <236178851+Braine-Ded@users.noreply.github.com>",
-  "description": "Slide-out drawers on the screen edges that share an edge without overlapping. Starts with a todo list: hover to peek, click to keep it, full keyboard control.",
+  "description": "Slide-out drawers on the screen edges that share an edge without overlapping: a todo list with full keyboard control, and a system monitor (CPU, GPU, memory, disks, network, battery, top processes).",
   "license": "MIT",
   "official": false,
   "hosts": [
@@ -24,7 +24,10 @@
     "service/leader.js",
     "service/layout.js",
     "service/settings.js",
-    "service/tasks.js"
+    "service/tasks.js",
+    "service/SystemBody.qml",
+    "service/sysinfo.js",
+    "bin/edge-drawers-sysinfo"
   ],
   "capabilities": {
     "densities": [
@@ -52,6 +55,40 @@
   },
   "metadata": {
     "settings": [
+      {
+        "key": "systemOn",
+        "type": "toggle",
+        "label": "System drawer",
+        "group": "Drawers",
+        "default": true
+      },
+      {
+        "key": "systemEdge",
+        "type": "choice",
+        "label": "System: edge",
+        "group": "Drawers",
+        "default": "right",
+        "options": [
+          {
+            "value": "left",
+            "label": "Left"
+          },
+          {
+            "value": "right",
+            "label": "Right"
+          }
+        ]
+      },
+      {
+        "key": "systemOrder",
+        "type": "slider",
+        "label": "System: order on its edge",
+        "group": "Drawers",
+        "default": 1,
+        "min": 1,
+        "max": 9,
+        "step": 1
+      },
       {
         "key": "todoOn",
         "type": "toggle",

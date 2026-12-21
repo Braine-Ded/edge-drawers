@@ -6,7 +6,10 @@ overlap and their hover zones never fight. Turn each drawer on or off, and
 choose its edge and order, in **Ryoku Settings > Add-ons > Edge drawers**.
 Everything else is in each drawer's own settings (the gear).
 
-The first drawer is a todo list. Hover the bottom of the right screen edge to
+There are two drawers: a todo list and a system monitor.
+By default both sit on the right edge, the system drawer above the todo list.
+
+The todo list: Hover the bottom of the right screen edge to
 peek, click inside to keep it open, and it slides away when you leave (all of
 that is configurable).
 
@@ -36,6 +39,22 @@ that is configurable).
   `todos.json` in the state folder with a symlink to it. The drawer writes
   through the link.
 
+## System drawer
+
+The machine at a glance, in compact rows: CPU and GPU (usage, temperature),
+memory and disks (used, total), network (down, up), battery (charge, draw,
+time left), and the top three processes by CPU. CPU, GPU and network have small
+graphs of the last 60 seconds.
+
+- It reads only while it is open, once a second, and the graphs start empty
+  each time it opens. Closed, it costs nothing.
+- It never wakes a sleeping NVIDIA GPU: the GPU row then says "asleep".
+- Rows with no hardware behind them are hidden (no battery, no GPU that
+  reports usage). Intel integrated graphics have no row: reading their usage
+  needs root. Each row can be turned off in the drawer's settings.
+- CPU figures, the processes' included, are shares of the whole machine.
+- Read-only: Escape closes it, Ctrl+, opens its settings.
+
 ## Layout
 
 - Each edge has an anchor (top, center or bottom), a distance from that end,
@@ -55,6 +74,7 @@ The plugin binds no keys. Bind a key to one drawer's command, for example in
 Ryoku Hub > Keybinds:
 
     qs -c shell ipc call edgeDrawers toggle todo
+    qs -c shell ipc call edgeDrawers toggle system
 
 The same target takes `open`, `close`, `settings` and `state`, each with the
 drawer's name. `ryoku-shell plugin edge-drawers` opens a centred quick view of
@@ -70,6 +90,10 @@ The plugin's framePopout placement is the centred quick view.
 
 ## What it runs, reads and writes
 
+- While the system drawer is open, runs its own `bin/edge-drawers-sysinfo`
+  once a second. That script reads `/proc` and `/sys` (CPU, memory, network,
+  processes, battery, sensors), runs `df` for disk use, and runs `nvidia-smi`
+  only when the NVIDIA GPU is already awake.
 - Runs `mkdir -p` once for its state folder, `cp` to back up a damaged task
   file, `ryoku-plugins-place edge-drawers settings <json>` to save settings,
   and `ryoku-shell plugin edge-drawers` to close the centred view.
@@ -79,6 +103,7 @@ The plugin's framePopout placement is the centred quick view.
 
 ## Tests
 
-`tests/` holds unit tests for the edge layout and the settings logic. Run them
+`tests/` holds unit tests for the edge layout, the settings logic and the
+system readings (with a real snapshot in `tests/fixtures/`). Run them
 with `QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tests`.
 They are left out of `git archive`, so an install from an export skips them.

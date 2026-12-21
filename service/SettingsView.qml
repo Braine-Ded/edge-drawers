@@ -12,6 +12,9 @@ FocusScope {
     required property var ctl
     required property var cfg
     readonly property real fs: root.cfg.fontSize
+    // which drawer-specific sections apply: decided by the settings it has
+    readonly property bool isTodo: "sort" in root.cfg
+    readonly property bool isSystem: "showCpu" in root.cfg
 
     function resetAll() { root.ctl.resetSettings(); }
 
@@ -278,7 +281,7 @@ FocusScope {
 
             Heading { text: "Look" }
             Stepper { label: "Width"; value: root.cfg.width; from: 260; to: 720; step: 20; suffix: " px"; onPick: v => root.ctl.set("width", v) }
-            Stepper { label: "Visible rows"; value: root.cfg.maxRows; from: 3; to: 30; step: 1; onPick: v => root.ctl.set("maxRows", v) }
+            Stepper { visible: "maxRows" in root.cfg; label: "Visible rows"; value: root.cfg.maxRows || 0; from: 3; to: 30; step: 1; onPick: v => root.ctl.set("maxRows", v) }
             Stepper { label: "Corner roundness"; value: root.cfg.radius; from: 0; to: 40; step: 2; suffix: " px"; onPick: v => root.ctl.set("radius", v) }
             Stepper { label: "Opacity"; value: root.cfg.opacity; from: 40; to: 100; step: 5; suffix: "%"; onPick: v => root.ctl.set("opacity", v) }
             Stepper { label: "Text size"; value: root.cfg.fontSize; from: 10; to: 20; step: 1; suffix: " px"; onPick: v => root.ctl.set("fontSize", v) }
@@ -301,12 +304,21 @@ FocusScope {
             Toggle { label: "Close when the mouse leaves"; value: root.cfg.closeOnLeave; onPick: v => root.ctl.set("closeOnLeave", v) }
             Stepper { label: "Close delay"; value: root.cfg.closeDelay; from: 0; to: 3000; step: 100; suffix: " ms"; onPick: v => root.ctl.set("closeDelay", v) }
 
-            Heading { text: "Tasks" }
-            Choice { label: "Order"; value: root.cfg.sort; options: [["open-first", "Open first"], ["newest", "Newest"], ["oldest", "Oldest"]]; onPick: v => root.ctl.set("sort", v) }
-            Toggle { label: "Hide done tasks"; value: root.cfg.hideDone; onPick: v => root.ctl.set("hideDone", v) }
-            Toggle { label: "Show when added"; value: root.cfg.showDates; onPick: v => root.ctl.set("showDates", v) }
-            Choice { label: "Date format"; value: root.cfg.dateFormat; options: [["relative", "2h"], ["d MMM", "14 Dec"], ["dd/MM", "14/12"], ["ddd d MMM", "Mon 14 Dec"]]; onPick: v => root.ctl.set("dateFormat", v) }
-            Toggle { label: "Confirm before clearing done"; value: root.cfg.confirmClear; onPick: v => root.ctl.set("confirmClear", v) }
+            Heading { visible: root.isTodo; text: "Tasks" }
+            Choice { visible: root.isTodo; label: "Order"; value: root.isTodo ? root.cfg.sort : ""; options: [["open-first", "Open first"], ["newest", "Newest"], ["oldest", "Oldest"]]; onPick: v => root.ctl.set("sort", v) }
+            Toggle { visible: root.isTodo; label: "Hide done tasks"; value: root.isTodo ? root.cfg.hideDone : false; onPick: v => root.ctl.set("hideDone", v) }
+            Toggle { visible: root.isTodo; label: "Show when added"; value: root.isTodo ? root.cfg.showDates : false; onPick: v => root.ctl.set("showDates", v) }
+            Choice { visible: root.isTodo; label: "Date format"; value: root.isTodo ? root.cfg.dateFormat : ""; options: [["relative", "2h"], ["d MMM", "14 Dec"], ["dd/MM", "14/12"], ["ddd d MMM", "Mon 14 Dec"]]; onPick: v => root.ctl.set("dateFormat", v) }
+            Toggle { visible: root.isTodo; label: "Confirm before clearing done"; value: root.isTodo ? root.cfg.confirmClear : false; onPick: v => root.ctl.set("confirmClear", v) }
+
+            Heading { visible: root.isSystem; text: "Rows" }
+            Toggle { visible: root.isSystem; label: "CPU"; value: !!root.cfg.showCpu; onPick: v => root.ctl.set("showCpu", v) }
+            Toggle { visible: root.isSystem; label: "GPU (when there is one)"; value: !!root.cfg.showGpu; onPick: v => root.ctl.set("showGpu", v) }
+            Toggle { visible: root.isSystem; label: "Memory"; value: !!root.cfg.showMem; onPick: v => root.ctl.set("showMem", v) }
+            Toggle { visible: root.isSystem; label: "Disks"; value: !!root.cfg.showDisks; onPick: v => root.ctl.set("showDisks", v) }
+            Toggle { visible: root.isSystem; label: "Network"; value: !!root.cfg.showNet; onPick: v => root.ctl.set("showNet", v) }
+            Toggle { visible: root.isSystem; label: "Battery (when there is one)"; value: !!root.cfg.showBattery; onPick: v => root.ctl.set("showBattery", v) }
+            Toggle { visible: root.isSystem; label: "Top processes"; value: !!root.cfg.showTop; onPick: v => root.ctl.set("showTop", v) }
 
             Item { width: 1; height: 8 }
         }

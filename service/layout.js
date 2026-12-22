@@ -149,7 +149,8 @@ function move(layout, id, delta, fit) {
     const room = _room(out, edge, fit);
     if (!before) d = Math.max(d, -room);
     if (!after) d = Math.min(d, room);
-    const hold = !before && delta < 0 && d === -room || !after && delta > 0 && d === room;
+    // within half a px: lengths are fractions on a scaled screen
+    const hold = !before && delta < 0 && d < 0.5 - room || !after && delta > 0 && d > room - 0.5;
     if (d === 0 && !hold) return layout;
     if (before) e.separators[i] += d;
     if (after) e.separators[i + 1] -= d;
@@ -187,6 +188,18 @@ function swap(layout, id, dir) {
     return out;
 }
 
+// drawer `id` leaves edge `e`: its two separators merge, so the drawers on the
+// anchor side stay put
+function _takeOff(e, id) {
+    const i = e.items.indexOf(id);
+    const st = stretching(e);
+    const a = e.separators[i], b = e.separators[i + 1];
+    e.items.splice(i, 1);
+    e.separators.splice(i, 2, st.indexOf(i) >= 0 ? b : st.indexOf(i + 1) >= 0 ? a : a + b);
+    if (e.items.length === 0) delete e.stretches;
+    else if (_held(e)) _stretch(e, e.stretches > i ? e.stretches - 1 : e.stretches);
+}
+
 // drawer `id` to edge `to` ("" = off). It joins at the end away from the
 // anchor, JOIN_SEPARATOR from its neighbour, as far as there is room; a held
 // drawer keeps its end, so it joins before that one.
@@ -194,17 +207,7 @@ function send(layout, id, to, fit) {
     const from = edgeOf(layout, id);
     if (from === to) return layout;
     const out = _copy(layout);
-    if (from) {
-        // its two separators merge, so the drawers on the anchor side stay put
-        const e = out[from];
-        const i = e.items.indexOf(id);
-        const st = stretching(e);
-        const a = e.separators[i], b = e.separators[i + 1];
-        e.items.splice(i, 1);
-        e.separators.splice(i, 2, st.indexOf(i) >= 0 ? b : st.indexOf(i + 1) >= 0 ? a : a + b);
-        if (e.items.length === 0) delete e.stretches;
-        else if (_held(e)) _stretch(e, e.stretches > i ? e.stretches - 1 : e.stretches);
-    }
+    if (from) _takeOff(out[from], id);
     if (!to) return out;
     const e = out[to];
     const n = e.items.length;
@@ -225,6 +228,52 @@ function send(layout, id, to, fit) {
     if (_held(e)) _stretch(e, atEnd ? i : i + 1);
     e.separators[k] = Math.min(gap, _room(out, to, fit));
     return out;
+}
+
+// drawer `id` dragged to where the pointer is, `at` px along edge `to`, held
+// by the point `grab` (0..1) of its length. It goes past every drawer whose
+// middle the pointer is beyond. The others keep their places if it fits.
+function place(layout, id, to, at, grab, fit) {
+    const sizes = e => e.items.map(d => fit.sizes[to][d] || 0);
+    const placed = e => segments(e, sizes(e), fit.length[to]);
+    const seg = placed(layout[to]);
+    const i = layout[to].items.filter(d => d !== id && seg[d].pos + seg[d].len / 2 < at).length;
+    let out = layout;
+    let fits = true;
+    if (edgeOf(layout, id) === to) {
+        for (let k = layout[to].items.indexOf(id); k !== i; k += Math.sign(i - k)) out = swap(out, id, Math.sign(i - k));
+    } else {
+        out = _copy(send(layout, id, "", fit));
+        fits = _insert(out, id, to, i, fit);
+    }
+    if (!fits) return out;
+    const e = out[to], len = fit.sizes[to][id] || 0;
+    let by = Math.round(at - grab * len) - placed(e)[id].pos;
+    // with a center anchor the rest moves the other way by as much
+    const st = stretching(e);
+    if (st.length > 1 && e.items.length > 1 && (i === 0 || i === e.items.length - 1)) by *= 2;
+    return move(out, id, by, fit);
+}
+
+// drawer `id` into separator `i` of edge `to`, changing `layout`. False if it
+// is longer than that: then it gets JOIN_SEPARATOR on both sides and the
+// drawers away from the anchor make room.
+function _insert(layout, id, to, i, fit) {
+    const e = layout[to];
+    const n = e.items.length;
+    const st = stretching(e);
+    const stretches = st.indexOf(i) >= 0;
+    const free = (stretches ? _room(layout, to, fit) / st.length : e.separators[i]) - (fit.sizes[to][id] || 0);
+    e.items.splice(i, 0, id);
+    if (n === 0) { e.separators = [0, 0]; return true; }
+    // the anchor's side of a stretching one is a new separator, the other
+    // side goes on stretching
+    e.separators.splice(i, 1, free >= 0 && !stretches ? free : 0, 0);
+    if (e.stretches > i || e.stretches === i && e.anchor !== "end") e.stretches += 1;
+    if (free < 0) {
+        for (const k of [i, i + 1]) if (stretching(e).indexOf(k) < 0) e.separators[k] = Math.min(JOIN_SEPARATOR, _room(layout, to, fit));
+    }
+    return free >= 0;
 }
 
 // another anchor decides, for held drawers too
@@ -292,16 +341,12 @@ function box(edge, pos, len, from, size, w, h) {
     return { x: pos, y: h - from - size, w: len, h: size };
 }
 
-// the edge a drawer dragged from edge `from` ("" = off) lands on when dropped
-// at x, y in a w-by-h window: the nearest within DROP_REACH, or "" in the
-// middle. Over its own edge's blocks it stays there, so pushing it along into
-// a corner doesn't send it round to the next edge.
-var DROP_REACH = 160;
-var BLOCK_DEPTH = 56;   // how deep the Arrange view draws a drawer
-function dropEdge(x, y, w, h, from) {
+// the edge nearest to x, y in a w-by-h window. The one a dragged drawer is on
+// (`now`, "" = none) stays until another is clearly nearer, so it doesn't
+// flicker between two in a corner.
+var CORNER_SLACK = 16;
+function nearestEdge(x, y, w, h, now) {
     const d = { left: x, right: w - x, top: y, bottom: h - y };
-    if (from && d[from] <= BLOCK_DEPTH) return from;
-    let best = "";
-    for (const e of EDGES) if (d[e] < DROP_REACH && (best === "" || d[e] < d[best])) best = e;
-    return best;
+    if (now) d[now] -= CORNER_SLACK;
+    return EDGES.reduce((best, e) => d[e] < d[best] ? e : best);
 }

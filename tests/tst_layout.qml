@@ -219,19 +219,22 @@ TestCase {
     // ── edits never leave a drawer on two edges ──
     function test_every_edit_keeps_each_drawer_in_one_place() {
         let seed = 7;
-        const rnd = n => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+        const rnd = n => { seed = seed * 48271 % 2147483647; return seed % n; };
         let l = Layout.normalize(null, ["a", "b", "c"]);
         const ids = ["a", "b", "c"], targets = Layout.EDGES.concat([""]);
-        for (let i = 0; i < 400; i++) {
+        for (let i = 0; i < 3000; i++) {
             const id = ids[rnd(3)];
             const e = Layout.edgeOf(l, id);
-            switch (rnd(5)) {
+            const from = l, was = JSON.stringify(l);
+            switch (rnd(6)) {
+            case 5: { const to = Layout.EDGES[rnd(4)]; l = Layout.place(l, id, to, rnd(1200) - 100, rnd(11) / 10, fit(250)); break; }
             case 0: l = Layout.send(l, id, targets[rnd(5)], fit(250)); break;
             case 1: if (e) l = Layout.move(l, id, rnd(601) - 300, fit(250)); break;
             case 2: if (e) l = Layout.swap(l, id, rnd(2) ? 1 : -1); break;
             case 3: if (e) l = Layout.resize(l, e, rnd(l[e].separators.length), rnd(601) - 300, fit(250)); break;
             case 4: l = Layout.setAnchor(l, Layout.EDGES[rnd(4)], ["start", "center", "end"][rnd(3)], fit(250)); break;
             }
+            compare(JSON.stringify(from), was, "step " + i + ": changed the layout it was given");
             const seen = [];
             for (const x of Layout.EDGES) {
                 compare(l[x].separators.length, l[x].items.length + 1, "step " + i);
@@ -274,18 +277,16 @@ TestCase {
     }
     function test_rim(data) { compare(Layout.rim(data.reserved, "right", data.rail), data.want); }
 
-    // ── where a dragged drawer is dropped (1920 x 1080) ──
-    function test_drop_edge_data() {
+    // ── the edge a dragged drawer goes to (1920 x 1080) ──
+    function test_nearest_edge_data() {
         return [
-            { tag: "by another edge", x: 900, y: 40, from: "right", want: "top" },
-            { tag: "in the middle: off", x: 900, y: 500, from: "right", want: "" },
-            { tag: "pushed into the corner: stays on its edge", x: 1900, y: 2, from: "right", want: "right" },
-            { tag: "the same corner, from the top edge", x: 1918, y: 20, from: "top", want: "top" },
-            { tag: "out of the corner along the other edge", x: 1820, y: 2, from: "right", want: "top" },
-            { tag: "from the tray, the nearest", x: 1900, y: 2, from: "", want: "top" },
+            { tag: "nearest", x: 900, y: 40, now: "right", want: "top" },
+            { tag: "corner, hardly nearer: stays", x: 1908, y: 2, now: "right", want: "right" },
+            { tag: "corner, clearly nearer", x: 1890, y: 2, now: "right", want: "top" },
+            { tag: "from the tray", x: 1908, y: 2, now: "", want: "top" },
         ];
     }
-    function test_drop_edge(data) { compare(Layout.dropEdge(data.x, data.y, 1920, 1080, data.from), data.want); }
+    function test_nearest_edge(data) { compare(Layout.nearestEdge(data.x, data.y, 1920, 1080, data.now), data.want); }
 
     // ── a drawer pushed all the way to an end is held there ──
     // positions on a 1000 px edge

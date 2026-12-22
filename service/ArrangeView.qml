@@ -37,7 +37,10 @@ PanelWindow {
     }
     // separator k of an edge: from the drawer before it to the one after
     function separatorSpan(edge, k) {
-        const items = view.layout[edge].items, s = view.segs[edge];
+        // the drawers as `segs` has them: while the layout changes, bindings
+        // can run before `segs` has caught up with it
+        const s = view.segs[edge], items = Object.keys(s);
+        if (k > items.length) return { pos: 0, len: 0 };
         const from = k === 0 ? 0 : s[items[k - 1]].pos + s[items[k - 1]].len;
         const to = k === items.length ? view.lengthOf(edge) : s[items[k]].pos;
         return { pos: from, len: Math.max(0, to - from) };
@@ -73,6 +76,33 @@ PanelWindow {
         const i = view.stops.indexOf(view.selected);
         view.selKey = view.stops[(i + d + view.stops.length) % view.stops.length].key;
     }
+
+    // ── dragging a drawer ──
+    // Along its edge with the left button, to any edge or off with the right
+    // one. Every step starts from the layout the drag began with, so going
+    // back undoes it.
+    property var drag: null      // { id, start, grab } while one is dragged
+    property point pointer       // where it is held now
+    function beginDrag(id, press) {
+        const e = Layout.edgeOf(view.layout, id);
+        view.selKey = "d:" + id;
+        view.pointer = press;
+        let grab = 0.5;
+        if (e) { const s = view.segs[e][id]; grab = (view.along(e, press) - s.pos) / s.len; }
+        view.drag = { id: id, start: view.layout, grab: Math.max(0, Math.min(1, grab)) };
+    }
+    function dragTo(p, anyEdge) {
+        if (!view.drag) return;
+        view.pointer = p;
+        const id = view.drag.id;
+        let to = Layout.edgeOf(view.drag.start, id);
+        // one that is off has no edge to slide along: either button takes it out
+        if (anyEdge || !to) to = view.overCard(p) ? "" : Layout.nearestEdge(p.x, p.y, view.width, view.height, Layout.edgeOf(view.layout, id));
+        view.apply(to ? Layout.place(view.drag.start, id, to, view.along(to, p), view.drag.grab, view.fit)
+                      : Layout.send(view.drag.start, id, "", view.fit));
+    }
+    function along(edge, p) { return Layout.vertical(edge) ? p.y : p.x; }
+    function overCard(p) { return p.x >= card.x && p.x < card.x + card.width && p.y >= card.y && p.y < card.y + card.height; }
 
     // ── keys ──
     readonly property var arrowEdge: ({ [Qt.Key_Left]: "left", [Qt.Key_Right]: "right", [Qt.Key_Up]: "top", [Qt.Key_Down]: "bottom" })
@@ -143,7 +173,7 @@ PanelWindow {
                         anchors.centerIn: parent
                         visible: sep.span.len > 40
                         rotation: Layout.vertical(sep.edge) ? -90 : 0
-                        text: sep.fills ? "fills" : Math.round(view.layout[sep.edge].separators[sep.index]) + " px"
+                        text: sep.fills ? "fills" : Math.round(view.layout[sep.edge].separators[sep.index] || 0) + " px"
                         color: Theme.dim
                     }
                     TapHandler { onTapped: view.selKey = sep.key }
@@ -191,9 +221,15 @@ PanelWindow {
             Label { width: parent.width; wrapMode: Text.WordWrap; text: "Tab  next      Arrows along the edge  move a drawer or resize a separator (Ctrl: 1 px)" }
             Label { width: parent.width; wrapMode: Text.WordWrap; text: "Shift+Arrow  swap with a neighbour      Alt+Arrow  send to that edge" }
             Label { width: parent.width; wrapMode: Text.WordWrap; text: "A  anchor: start, center, end      X or Delete  turn off      Enter or Esc  done" }
-            Label { width: parent.width; wrapMode: Text.WordWrap; color: Theme.dim; text: "Or drag: a drawer along its edge or to another, a separator to resize it. Drop a drawer here to turn it off." }
+            Label { width: parent.width; wrapMode: Text.WordWrap; color: Theme.dim; text: "Mouse: drag a drawer along its edge, past others to reorder. Drag it with the right button to another edge, or here to turn it off. Drag a separator to resize it." }
         }
         Item { id: tray; anchors.bottom: parent.bottom; width: parent.width; height: view.offIds.length > 0 ? 64 : 0 }
+    }
+
+    // where a drawer that is off lies in the tray, or under the pointer
+    function trayRect(id) {
+        if (view.drag && view.drag.id === id) return { x: view.pointer.x - 60, y: view.pointer.y - 18, w: 120, h: 36 };
+        return { x: card.x + 20 + view.offIds.indexOf(id) * 132, y: card.y + card.height - 52, w: 120, h: 36 };
     }
 
     // ── drawers ──
@@ -205,15 +241,17 @@ PanelWindow {
             required property var modelData
             readonly property string drawerId: block.modelData.drawerId
             readonly property string key: "d:" + block.drawerId
-            readonly property string edge: Layout.edgeOf(view.layout, block.drawerId)
+            readonly property string edge: Layout.EDGES.find(e => block.drawerId in view.segs[e]) || ""
+            readonly property bool dragged: view.drag !== null && view.drag.id === block.drawerId
             readonly property var rect: {
-                if (block.edge === "") {
-                    const i = view.offIds.indexOf(block.drawerId);
-                    return { x: card.x + 20 + i * 132, y: card.y + card.height - 52, w: 120, h: 36 };
-                }
+                if (block.edge === "") return view.trayRect(block.drawerId);
                 const s = view.segs[block.edge][block.drawerId];
-                return view.box(block.edge, s.pos, s.len, Layout.BLOCK_DEPTH);
+                return view.box(block.edge, s.pos, s.len, 56);
             }
+            z: block.dragged ? 2 : 0
+            // the others slide out of the way; the dragged one keeps up
+            Behavior on x { enabled: view.drag !== null && !block.dragged; NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+            Behavior on y { enabled: view.drag !== null && !block.dragged; NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
             x: block.rect.x; y: block.rect.y; width: block.rect.w; height: block.rect.h
             radius: 6
             color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, view.selected.key === block.key ? 0.9 : 0.55)
@@ -227,23 +265,19 @@ PanelWindow {
                 font.weight: Font.Bold
             }
             TapHandler { onTapped: view.selKey = block.key }
-            DragHandler {
+            component Drag: DragHandler {
                 target: null
-                property var start: null
+                dragThreshold: 4
+                readonly property bool anyEdge: acceptedButtons === Qt.RightButton
                 onActiveChanged: {
-                    view.selKey = block.key;
-                    if (active) { start = view.layout; return; }
-                    // dropped by another edge, or in the middle: it goes there
-                    const from = start ? Layout.edgeOf(start, block.drawerId) : "";
-                    const to = Layout.dropEdge(centroid.scenePosition.x, centroid.scenePosition.y, view.width, view.height, from);
-                    if (start && to !== from) view.apply(Layout.send(start, block.drawerId, to, view.fit));
-                    start = null;
+                    if (!active) { view.drag = null; return; }
+                    view.beginDrag(block.drawerId, centroid.scenePressPosition);
+                    view.dragTo(centroid.scenePosition, anyEdge);
                 }
-                onTranslationChanged: {
-                    const e = start ? Layout.edgeOf(start, block.drawerId) : "";
-                    if (e) view.apply(Layout.move(start, block.drawerId, Math.round(Layout.vertical(e) ? translation.y : translation.x), view.fit));
-                }
+                onCentroidChanged: if (active) view.dragTo(centroid.scenePosition, anyEdge)
             }
+            Drag { acceptedButtons: Qt.LeftButton }
+            Drag { acceptedButtons: Qt.RightButton }
         }
     }
 }

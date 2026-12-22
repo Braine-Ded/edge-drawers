@@ -122,7 +122,11 @@ In the Arrange view: Tab moves between drawers and separators; an arrow along
 the edge moves a drawer (its two separators trade) or resizes a separator
 (Ctrl: 1 px); Shift+arrow swaps a drawer with its neighbour; Alt+arrow sends it
 to that edge; A cycles the edge's anchor; X or Delete turns a drawer off;
-Enter or Escape saves and leaves. Dragging works too. `ryoku-shell plugin edge-drawers` opens a centred quick view of
+Enter or Escape saves and leaves. With the mouse, drag a drawer
+along its edge with the left button; it goes past another one once the pointer
+is over that one's middle. Drag with the right button to put it on another edge,
+where the pointer is, or on the card in the middle to turn it off. Drag a
+separator to resize it. `ryoku-shell plugin edge-drawers` opens a centred quick view of
 the todo list.
 
 ## Why the service draws the drawers

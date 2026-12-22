@@ -3,8 +3,8 @@ import QtTest
 import "../service"
 import "../service/layout.js" as Layout
 
-// The Arrange view driven with the mouse: a drag along an edge, and one to
-// another edge with the right button. 1920 x 1080; every drawer 100 long on
+// The Arrange view driven with the mouse: a drawer slid along its edge, and one
+// pulled off it and carried to another. 1920 x 1080; every drawer 100 long on
 // the side edges and 200 on the top and bottom ones.
 Item {
     id: root
@@ -30,7 +30,8 @@ Item {
             }
             return f;
         }
-        function endArrange() {}
+        property int ended: 0
+        function endArrange() { fakeSvc.ended++; }
     }
     Component { id: viewC; ArrangeView { svc: fakeSvc; modelData: ({ name: "TEST-1" }); width: 1920; height: 1080 } }
 
@@ -40,6 +41,7 @@ Item {
         property var win: null
         function edge(anchor, items, separators) { return { anchor: anchor, items: items, separators: separators }; }
         function start(edges) {
+            fakeSvc.ended = 0;
             fakeSvc.setLayout(edges);
             win = viewC.createObject(null);
             win.visible = true;
@@ -57,66 +59,158 @@ Item {
         function drag(x, y, x2, y2, button) {
             press(x, y, button); go(x, y, x2, y2, button); mouseRelease(win.contentItem, x2, y2, button);
         }
+        function rect(id) { const r = findChild(win.contentItem, "drawer:" + id); return [r.x, r.y, r.width, r.height].map(Math.round); }
+        function release(x, y, button) { mouseRelease(win.contentItem, x, y, button === undefined ? Qt.LeftButton : button); }
         // a 400-500, b 600-700, c 800-900 on the right edge
         readonly property var three: ({ right: edge("end", ["a", "b", "c"], [24, 100, 100, 180]) })
 
-        // ── left button: along the edge ──
-        function test_left_drag_data() {
+        // ── along its edge, like a browser tab ──
+        function test_along_the_edge_data() {
             return [
                 { tag: "into free space", from: 650, to: 680, at: "a400 b630 c800" },
-                { tag: "stops at a neighbour until the pointer is over its middle", from: 650, to: 840, at: "a400 b700 c800" },
-                { tag: "past one drawer", from: 650, to: 860, at: "a400 c600 b810" },
-                { tag: "past one drawer, upward", from: 650, to: 440, at: "b390 a600 c800" },
-                { tag: "past several at once", from: 850, to: 430, at: "c380 a600 b800" },
-                { tag: "all the way to the top", from: 850, to: 0, at: "c0 a600 b800" },
-                { tag: "far from its edge: still only along it", from: 650, to: 680, x2: 900, at: "a400 b630 c800" },
+                { tag: "stops short of a neighbour it covers less than half", from: 650, to: 790, at: "a400 b700 c800" },
+                // c steps back by b's length and 8 px, b lands where it is held
+                { tag: "past one: its front edge is over the middle", from: 650, to: 860, at: "a400 c692 b810" },
+                { tag: "past one, upward", from: 650, to: 440, at: "b390 a508 c800" },
+                { tag: "past several at once", from: 850, to: 430, at: "c380 a508 b708" },
+                { tag: "all the way to the top", from: 850, to: 0, at: "c0 a508 b708" },
+                { tag: "all the way to the bottom", from: 450, to: 1079, at: "b492 c692 a980" },
+                { tag: "a little off its edge", from: 650, to: 680, x2: 1870, at: "a400 b630 c800" },
             ];
         }
-        function test_left_drag(data) {
+        function test_along_the_edge(data) {
             start(three);
             drag(1890, data.from, data.x2 || 1890, data.to, Qt.LeftButton);
             compare(at("right"), data.at);
         }
-        function test_left_drag_into_a_corner_stays_on_the_edge() {
+        // wherever it is held, the drawer decides, not the pointer
+        function test_swap_does_not_depend_on_where_it_is_held() {
+            for (const grab of [5, 50, 95]) {
+                start(three);
+                drag(1890, 600 + grab, 1890, 600 + grab + 150, Qt.LeftButton);
+                compare(at("right"), "a400 b700 c800");
+                cleanup();
+                start(three);
+                drag(1890, 600 + grab, 1890, 600 + grab + 160, Qt.LeftButton);
+                compare(fakeSvc.layout.right.items, ["a", "c", "b"]);
+                cleanup();
+            }
+        }
+        function test_held_drawer_follows_the_pointer_over_its_neighbour() {
+            start(three);
+            press(1890, 650, Qt.LeftButton);
+            for (const y of [660, 700, 745, 780, 850, 1000]) {
+                mouseMove(win.contentItem, 1890, y, -1, Qt.LeftButton);
+                compare(rect("b"), [1864, y - 50, 56, 100]);
+            }
+            release(1890, 1000);
+        }
+        function test_shaking_at_the_swap_changes_nothing() {
+            start(three);
+            press(1890, 650, Qt.LeftButton);
+            go(1890, 650, 1890, 810, Qt.LeftButton);
+            const order = JSON.stringify(fakeSvc.layout.right.items);
+            for (const y of [807, 811, 806, 810]) {
+                mouseMove(win.contentItem, 1890, y, -1, Qt.LeftButton);
+                compare(JSON.stringify(fakeSvc.layout.right.items), order);
+            }
+            go(1890, 806, 1890, 650, Qt.LeftButton);
+            compare(at("right"), "a400 b600 c800");     // back where it was, all of it
+            release(1890, 650);
+        }
+        function test_into_a_corner_stays_on_the_edge() {
             start(three);
             drag(1890, 450, 1900, 1, Qt.LeftButton);
             compare(at("right"), "a0 b600 c800");
             compare(at("top"), "");
         }
-        function test_crossing_back_undoes_it() {
-            start(three);
-            press(1890, 650, Qt.LeftButton);
-            go(1890, 650, 1890, 430, Qt.LeftButton);
-            compare(at("right"), "b380 a600 c800");
-            go(1890, 430, 1890, 650, Qt.LeftButton);
-            compare(at("right"), "a400 b600 c800");
-            mouseRelease(win.contentItem, 1890, 650, Qt.LeftButton);
-        }
 
-        // ── right button: to another edge, where the pointer is ──
+        // ── off its edge, in the hand ──
         readonly property var both: ({
             right: edge("end", ["c"], [24, 480]),                // c 500-600
             top: edge("end", ["a", "b"], [24, 400, 300])          // a 820-1020, b 1420-1620
         })
-        function test_right_drag_data() {
+        function test_a_short_pull_takes_it_off_data() {
             return [
-                // grabbed in the middle, so its middle lands under the pointer
-                { tag: "before the others", x: 400, y: 20, top: "c300 a820 b1420" },
-                { tag: "between them", x: 1200, y: 20, top: "a820 c1100 b1420" },
-                { tag: "after them", x: 1800, y: 20, top: "a820 b1420 c1700" },
-                { tag: "at the very end", x: 1900, y: 1, top: "a820 b1420 c1720" },
-                { tag: "an empty edge", x: 300, y: 1070, bottom: "c200" },
-                { tag: "an empty side edge", x: 10, y: 700, left: "c650" },
-                { tag: "its own edge", x: 1890, y: 300, right: "c250" },
+                { tag: "20 px: still on", dx: 20, button: Qt.LeftButton, x: 1864 },
+                { tag: "30 px: in the hand", dx: 30, button: Qt.LeftButton, x: 1834 },
+                { tag: "right button: at once", dx: 10, button: Qt.RightButton, x: 1854 },
             ];
         }
-        function test_right_drag(data) {
+        function test_a_short_pull_takes_it_off(data) {
             start(both);
-            drag(1890, 550, data.x, data.y, Qt.RightButton);
-            for (const e of ["top", "bottom", "left", "right"]) if (data[e]) compare(at(e), data[e]);
+            press(1890, 550, data.button);
+            mouseMove(win.contentItem, 1890 - data.dx, 550, -1, data.button);
+            wait(300);
+            compare(rect("c"), [data.x, 500, 56, 100]);
+            release(1890 - data.dx, 550, data.button);
         }
-        // whatever the anchor, and beside a drawer that is held
-        function test_right_drag_with_any_anchor_data() {
+        function test_in_the_hand_it_follows_everywhere_and_keeps_its_shape() {
+            start(both);
+            press(1890, 550, Qt.LeftButton);
+            go(1890, 550, 1500, 700, Qt.LeftButton); wait(300);
+            for (const p of [[1500, 700], [600, 800], [400, 300], [700, 200]]) {
+                mouseMove(win.contentItem, p[0], p[1], -1, Qt.LeftButton);
+                compare(rect("c"), [p[0] - 26, p[1] - 50, 56, 100]);
+            }
+            release(700, 200);
+        }
+        function test_near_an_edge_it_turns_and_clicks_on() {
+            start(both);
+            press(1890, 550, Qt.LeftButton);
+            go(1890, 550, 1200, 30, Qt.LeftButton); wait(300);
+            compare(rect("c"), [1100, 0, 200, 56]);
+            compare(findChild(win.contentItem, "landing").visible, false);       // it is where it lands
+            // and there it slides like on its own edge
+            mouseMove(win.contentItem, 1210, 40, -1, Qt.LeftButton);
+            compare(rect("c"), [1110, 0, 200, 56]);
+            release(1210, 40);
+            compare(at("top"), "a820 c1110 b1420");
+        }
+        function test_let_go_it_snaps_to_the_closest_edge_data() {
+            return [
+                { tag: "top, before the others", x: 400, y: 200, top: "c300 a820 b1420" },
+                { tag: "top, between them", x: 1200, y: 200, top: "a820 c1100 b1420" },
+                { tag: "top, after them", x: 1800, y: 20, top: "a820 b1420 c1700" },
+                { tag: "bottom", x: 300, y: 1000, bottom: "c200" },
+                { tag: "left", x: 200, y: 700, left: "c650" },
+                { tag: "back to its own", x: 1600, y: 400, right: "c350" },
+            ];
+        }
+        function test_let_go_it_snaps_to_the_closest_edge(data) {
+            start(both);
+            press(1890, 550, Qt.LeftButton);
+            go(1890, 550, 1400, 760, Qt.LeftButton);
+            go(1400, 760, data.x, data.y, Qt.LeftButton);
+            wait(300);
+            const l = findChild(win.contentItem, "landing"), e = ["top", "bottom", "left", "right"].find(e => data[e]);
+            if (data.y !== 20) verify(l.visible);
+            const shown = [l.x, l.y, l.width, l.height].map(Math.round);
+            release(data.x, data.y);
+            compare(at(e), data[e]);
+            // it was shown where it lands, and glides there
+            wait(500);
+            compare(rect("c"), shown);
+        }
+        function test_the_others_keep_their_places_when_it_leaves() {
+            start(three);
+            drag(1890, 650, 300, 1000, Qt.LeftButton);
+            compare(at("right"), "a400 c800");
+            compare(at("bottom"), "b200");
+        }
+        function test_a_tight_spot_makes_room() {
+            start({ right: edge("end", ["c"], [24, 480]), top: edge("end", ["a", "b"], [24, 20, 300]) });  // a 1200, b 1420
+            drag(1890, 550, 1410, 20, Qt.LeftButton);
+            compare(at("top"), "a1102 c1310 b1518");
+        }
+        function test_a_quick_flick_counts() {
+            start(both);
+            press(1890, 550, Qt.LeftButton);
+            mouseMove(win.contentItem, 300, 1070, -1, Qt.LeftButton);
+            release(300, 1070);
+            compare(at("bottom"), "c200");
+        }
+        function test_with_any_anchor_data() {
             const held = Object.assign(edge("end", ["a", "b"], [0, 0, 300]), { stretches: 1 });   // a 0, b 1420
             const heldEnd = Object.assign(edge("start", ["a", "b"], [300, 0, 0]), { stretches: 1 }); // a 300, b 1720
             const start = edge("start", ["a", "b"], [300, 400, 24]);                                 // a 300, b 900
@@ -124,59 +218,63 @@ Item {
             return [
                 { tag: "start, before", top: start, x: 150, at: "c50 a300 b900" },
                 { tag: "start, between", top: start, x: 700, at: "a300 c600 b900" },
-                { tag: "start, after", top: start, x: 1500, at: "a300 b900 c1400" },
-                { tag: "start, to the end", top: start, x: 1880, at: "a300 b900 c1720" },
+                { tag: "start, to the end", top: start, x: 1850, at: "a300 b900 c1720" },
                 { tag: "held at the start, after it", top: held, x: 700, at: "a0 c600 b1420" },
                 { tag: "held at the end, before it", top: heldEnd, x: 1200, at: "a300 c1100 b1720" },
                 { tag: "center, between", top: center, x: 960, at: "a560 c860 b1160" },
-                { tag: "a lone drawer, held at the far end", top: edge("end", [], [24]), x: 5, at: "c0" },
+                { tag: "center, before: the rest balances it", top: center, x: 300, at: "c200 a920 b1520" },
+                { tag: "a lone drawer, held at the far end", top: edge("end", [], [24]), x: 60, at: "c0" },
             ];
         }
-        function test_right_drag_with_any_anchor(data) {
+        function test_with_any_anchor(data) {
             start({ right: edge("end", ["c"], [24, 480]), top: data.top });
-            drag(1890, 550, data.x, 10, Qt.RightButton);
+            drag(1890, 550, data.x, 10, Qt.LeftButton);
             compare(at("top"), data.at);
         }
-        // it follows the pointer though the rest of the edge moves the other way
-        function test_left_drag_with_a_center_anchor() {
-            start({ right: edge("center", ["a", "b"], [24, 100, 24]) });   // a 390, b 590
-            drag(1890, 440, 1890, 400, Qt.LeftButton);
-            compare(at("right"), "a350 b630");
+        // what is held at an end stays held when another drawer is dragged
+        function test_held_drawers_stay_held() {
+            start({ right: Object.assign(edge("end", ["a", "b"], [0, 0, 300]), { stretches: 1 }) });   // a 0, b 680
+            drag(1890, 730, 1890, 700, Qt.LeftButton);
+            compare(at("right"), "a0 b650");
+            fakeSvc.sizes = { side: 80, flat: 200 };
+            compare(at("right"), "a0 b670");
+            fakeSvc.sizes = { side: 100, flat: 200 };
         }
-        function test_a_quick_flick_counts() {
+        function test_pushed_to_the_far_end_it_is_held() {
+            start(three);
+            drag(1890, 450, 1890, 5, Qt.LeftButton);
+            fakeSvc.sizes = { side: 80, flat: 200 };
+            compare(at("right").split(" ")[0], "a0");
+            fakeSvc.sizes = { side: 100, flat: 200 };
+        }
+
+        // ── the card in the middle ──
+        function test_the_card_turns_it_off_and_it_comes_back() {
             start(both);
-            press(1890, 550, Qt.RightButton);
-            mouseMove(win.contentItem, 300, 1070, -1, Qt.RightButton);
-            mouseRelease(win.contentItem, 300, 1070, Qt.RightButton);
-            compare(at("bottom"), "c200");
-        }
-        function test_right_drag_shows_where_it_will_land() {
-            start(both);
-            press(1890, 550, Qt.RightButton);
-            go(1890, 550, 1200, 20, Qt.RightButton);
-            compare(at("top"), "a820 c1100 b1420");
-            go(1200, 20, 300, 1070, Qt.RightButton);
-            compare(at("top"), "a820 b1420");
-            compare(at("bottom"), "c200");
-            mouseRelease(win.contentItem, 300, 1070, Qt.RightButton);
-        }
-        function test_dropped_where_it_barely_fits_makes_room() {
-            start({ right: edge("end", ["c"], [24, 480]), top: edge("end", ["a", "b"], [24, 20, 300]) });  // a 1200, b 1420
-            drag(1890, 550, 1410, 20, Qt.RightButton);
-            compare(fakeSvc.layout.top.items, ["a", "c", "b"]);
-            compare(at("top"), "a1004 c1212 b1420");
-        }
-        function test_middle_turns_it_off_and_either_button_brings_it_back_data() {
-            return [{ tag: "right", button: Qt.RightButton }, { tag: "left", button: Qt.LeftButton }];
-        }
-        function test_middle_turns_it_off_and_either_button_brings_it_back(data) {
-            start(both);
-            drag(1890, 550, 960, 540, Qt.RightButton);
+            drag(1890, 550, 960, 540, Qt.LeftButton);
             compare(Layout.edgeOf(fakeSvc.layout, "c"), "");
-            wait(50);
+            wait(500);
             const r = win.trayRect("c");
-            drag(r.x + r.w / 2, r.y + r.h / 2, 10, 300, data.button);
+            drag(r.x + r.w / 2, r.y + r.h / 2, 10, 300, Qt.LeftButton);
             compare(at("left"), "c250");
+        }
+
+        // ── Escape ──
+        function test_escape_puts_it_back_and_stays() {
+            start(both);
+            const before = JSON.stringify(fakeSvc.layout);
+            press(1890, 550, Qt.LeftButton);
+            go(1890, 550, 300, 900, Qt.LeftButton);
+            keyClick(Qt.Key_Escape);
+            compare(JSON.stringify(fakeSvc.layout), before);
+            compare(fakeSvc.ended, 0);
+            go(300, 900, 400, 1000, Qt.LeftButton);     // the button is still down
+            release(400, 1000);
+            compare(JSON.stringify(fakeSvc.layout), before);
+            wait(500);
+            compare(rect("c"), [1864, 500, 56, 100]);
+            keyClick(Qt.Key_Escape);
+            compare(fakeSvc.ended, 1);
         }
     }
 }

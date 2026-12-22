@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import "../service/layout.js" as Layout
+import "../service/drag.js" as Drag
 
 // The edge layout (ADR-0004): where drawers sit, and what each edit does. An
 // edge holds its drawers in order with N+1 separators; the anchor picks the
@@ -227,7 +228,12 @@ TestCase {
             const e = Layout.edgeOf(l, id);
             const from = l, was = JSON.stringify(l);
             switch (rnd(6)) {
-            case 5: { const to = Layout.EDGES[rnd(4)]; l = Layout.place(l, id, to, rnd(1200) - 100, rnd(11) / 10, fit(250)); break; }
+            case 5: {   // a drag of a few steps across the screen
+                let d = Drag.begin(l, id, rnd(1000), rnd(1000), { x: 0, y: 0, width: 1000, height: 1000 }, 1000, 1000, fit(250), rnd(2) === 0);
+                for (let s = 0; s < 4; s++) d = Drag.move(d, rnd(1000), rnd(1000), rnd(6) === 0);
+                l = d.layout;
+                break;
+            }
             case 0: l = Layout.send(l, id, targets[rnd(5)], fit(250)); break;
             case 1: if (e) l = Layout.move(l, id, rnd(601) - 300, fit(250)); break;
             case 2: if (e) l = Layout.swap(l, id, rnd(2) ? 1 : -1); break;
@@ -276,17 +282,6 @@ TestCase {
         ];
     }
     function test_rim(data) { compare(Layout.rim(data.reserved, "right", data.rail), data.want); }
-
-    // ── the edge a dragged drawer goes to (1920 x 1080) ──
-    function test_nearest_edge_data() {
-        return [
-            { tag: "nearest", x: 900, y: 40, now: "right", want: "top" },
-            { tag: "corner, hardly nearer: stays", x: 1908, y: 2, now: "right", want: "right" },
-            { tag: "corner, clearly nearer", x: 1890, y: 2, now: "right", want: "top" },
-            { tag: "from the tray", x: 1908, y: 2, now: "", want: "top" },
-        ];
-    }
-    function test_nearest_edge(data) { compare(Layout.nearestEdge(data.x, data.y, 1920, 1080, data.now), data.want); }
 
     // ── a drawer pushed all the way to an end is held there ──
     // positions on a 1000 px edge

@@ -1,7 +1,7 @@
 {
   "id": "edge-drawers",
   "name": "Edge drawers",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "author": "Braine-Ded <236178851+Braine-Ded@users.noreply.github.com>",
   "description": "Slide-out drawers on the screen edges that share an edge without overlapping: a todo list with full keyboard control, and a system monitor (CPU, GPU, memory, disks, network, battery, top processes).",
   "license": "MIT",
@@ -25,6 +25,7 @@
     "service/SettingsView.qml",
     "service/leader.js",
     "service/layout.js",
+    "service/drag.js",
     "service/settings.js",
     "service/tasks.js",
     "service/SystemBody.qml",

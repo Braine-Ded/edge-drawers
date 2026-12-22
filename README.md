@@ -123,9 +123,11 @@ the edge moves a drawer (its two separators trade) or resizes a separator
 (Ctrl: 1 px); Shift+arrow swaps a drawer with its neighbour; Alt+arrow sends it
 to that edge; A cycles the edge's anchor; X or Delete turns a drawer off;
 Enter or Escape saves and leaves. With the mouse, drag a drawer
-along its edge with the left button; it goes past another one once the pointer
-is over that one's middle. Drag with the right button to put it on another edge,
-where the pointer is, or on the card in the middle to turn it off. Drag a
+along its edge: its neighbours step aside as it passes. Pull it away from the
+edge and it is in your hand; bring it to another edge and it clicks on there, or
+let go anywhere and it goes to the closest edge, where the outline is. Dropped on
+the card in the middle it is turned off. The right button takes it off its edge
+at once, and Escape puts it back. Drag a
 separator to resize it. `ryoku-shell plugin edge-drawers` opens a centred quick view of
 the todo list.
 

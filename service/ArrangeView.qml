@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Wayland
 import Ryoku.PluginKit.Singletons
 import "layout.js" as Layout
+import "drag.js" as Drag
 
 // The Arrange view (ADR-0004): every edge's drawers and separators drawn at
 // their real places, and the drawers that are off. Edits go through layout.js
@@ -77,31 +78,92 @@ PanelWindow {
         view.selKey = view.stops[(i + d + view.stops.length) % view.stops.length].key;
     }
 
-    // ── dragging a drawer ──
-    // Along its edge with the left button, to any edge or off with the right
-    // one. Every step starts from the layout the drag began with, so going
-    // back undoes it.
-    property var drag: null      // { id, start, grab } while one is dragged
-    property point pointer       // where it is held now
-    function beginDrag(id, press) {
-        const e = Layout.edgeOf(view.layout, id);
+    // ── dragging a drawer (drag.js) ──
+    property var drag: null      // while one is held
+    property point pointer       // where
+    // how the held one is drawn: it turns, and comes off or clicks on, smoothly,
+    // but never lags behind the pointer
+    QtObject {
+        id: hand
+        property bool smooth: false
+        property real w; property real h
+        property real gx; property real gy
+        property real loose          // 0 on its edge .. 1 in the hand
+        component Turn: NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+        Behavior on w { enabled: hand.smooth; Turn {} }
+        Behavior on h { enabled: hand.smooth; Turn {} }
+        Behavior on gx { enabled: hand.smooth; Turn {} }
+        Behavior on gy { enabled: hand.smooth; Turn {} }
+        Behavior on loose { enabled: hand.smooth; Turn { duration: 120 } }
+        function take(d) {
+            const size = Drag.size(d), grip = Drag.grip(d);
+            hand.w = size.w; hand.h = size.h;
+            hand.gx = grip.x; hand.gy = grip.y;
+            hand.loose = d.on ? 0 : 1;
+        }
+    }
+    // (once let go, where it was: bindings may still ask while they catch up)
+    readonly property var heldRect: {
+        if (!view.drag) return settle.from;
+        const p = Drag.corner(view.drag, view.pointer.x, view.pointer.y, hand.w, hand.h, hand.gx, hand.gy, hand.loose);
+        return { x: p.x, y: p.y, width: hand.w, height: hand.h };
+    }
+    function beginDrag(id, press, box, inHand) {
         view.selKey = "d:" + id;
+        settle.finish();
         view.pointer = press;
-        let grab = 0.5;
-        if (e) { const s = view.segs[e][id]; grab = (view.along(e, press) - s.pos) / s.len; }
-        view.drag = { id: id, start: view.layout, grab: Math.max(0, Math.min(1, grab)) };
+        const d = Drag.begin(view.layout, id, press.x, press.y, box, view.width, view.height, view.fit, inHand);
+        hand.smooth = false;
+        hand.take(d);
+        hand.smooth = true;
+        view.drag = d;
     }
-    function dragTo(p, anyEdge) {
+    function dragTo(p) {
         if (!view.drag) return;
+        const d = Drag.move(view.drag, p.x, p.y, view.overCard(p));
+        // from one edge straight onto the next, as in a corner
+        if (d.on && view.drag.on && d.on !== view.drag.on) { hand.smooth = false; hand.loose = 1; hand.smooth = true; }
         view.pointer = p;
-        const id = view.drag.id;
-        let to = Layout.edgeOf(view.drag.start, id);
-        // one that is off has no edge to slide along: either button takes it out
-        if (anyEdge || !to) to = view.overCard(p) ? "" : Layout.nearestEdge(p.x, p.y, view.width, view.height, Layout.edgeOf(view.layout, id));
-        view.apply(to ? Layout.place(view.drag.start, id, to, view.along(to, p), view.drag.grab, view.fit)
-                      : Layout.send(view.drag.start, id, "", view.fit));
+        hand.take(d);
+        view.drag = d;
+        view.apply(d.layout);
     }
-    function along(edge, p) { return Layout.vertical(edge) ? p.y : p.x; }
+    // let go: it glides from the hand to its place
+    function endDrag() {
+        if (!view.drag) return;
+        settle.id = view.drag.id;
+        settle.from = view.heldRect;
+        settle.left = 1;
+        view.drag = null;
+        glide.restart();
+    }
+    function cancelDrag() {
+        view.apply(view.drag.start);
+        view.endDrag();
+    }
+    QtObject {
+        id: settle
+        property string id: ""
+        property var from: ({ x: 0, y: 0, width: 0, height: 0 })
+        property real left: 0        // of the way, 1 .. 0
+        function finish() { glide.stop(); settle.left = 0; settle.id = ""; }
+    }
+    NumberAnimation {
+        id: glide
+        target: settle; property: "left"
+        from: 1; to: 0
+        duration: 260
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: [0.2, 1, 0.1, 1, 1, 1]
+        onFinished: settle.id = ""
+    }
+    // the others slide while something is held or landing
+    readonly property bool moving: view.drag !== null || settle.id !== ""
+    component Slide: NumberAnimation {
+        duration: 200
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: [0.2, 0, 0, 1, 1, 1]
+    }
     function overCard(p) { return p.x >= card.x && p.x < card.x + card.width && p.y >= card.y && p.y < card.y + card.height; }
 
     // ── keys ──
@@ -115,7 +177,8 @@ PanelWindow {
         // an arrow along the selected thing's edge
         const along = arrow && s.edge !== "" && Layout.vertical(s.edge) === (k === Qt.Key_Up || k === Qt.Key_Down);
         const px = ctrl ? 1 : 8;
-        if (k === Qt.Key_Escape || k === Qt.Key_Return || k === Qt.Key_Enter) view.svc.endArrange();
+        if (view.drag) { if (k === Qt.Key_Escape) view.cancelDrag(); }
+        else if (k === Qt.Key_Escape || k === Qt.Key_Return || k === Qt.Key_Enter) view.svc.endArrange();
         else if (k === Qt.Key_Tab) view.step(1);
         else if (k === Qt.Key_Backtab) view.step(-1);
         else if (arrow && alt && s.kind === "drawer") view.apply(Layout.send(view.layout, s.id, view.arrowEdge[k], view.fit));
@@ -166,6 +229,9 @@ PanelWindow {
                     // a separator at 0 px stays big enough to pick
                     readonly property var rect: view.box(sep.edge, sep.span.pos - Math.max(0, 8 - sep.span.len) / 2, Math.max(8, sep.span.len), 28)
                     x: sep.rect.x; y: sep.rect.y; width: sep.rect.w; height: sep.rect.h
+                    // in the way while a drawer is dragged
+                    opacity: view.moving ? 0 : 1
+                    Behavior on opacity { NumberAnimation { duration: 120 } }
                     color: view.selected.key === sep.key ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.35) : Qt.rgba(1, 1, 1, sep.fills ? 0.04 : 0.1)
                     border.width: view.selected.key === sep.key ? 2 : 1
                     border.color: view.selected.key === sep.key ? Theme.accent : Theme.hair
@@ -198,8 +264,9 @@ PanelWindow {
         height: help.implicitHeight + 40 + tray.height
         radius: 16
         color: Theme.cardTop
-        border.width: 1
-        border.color: Theme.hair
+        readonly property bool wanted: view.drag !== null && view.drag.target === ""
+        border.width: card.wanted ? 2 : 1
+        border.color: card.wanted ? Theme.accent : Theme.hair
         Column {
             id: help
             x: 20; y: 20
@@ -221,15 +288,34 @@ PanelWindow {
             Label { width: parent.width; wrapMode: Text.WordWrap; text: "Tab  next      Arrows along the edge  move a drawer or resize a separator (Ctrl: 1 px)" }
             Label { width: parent.width; wrapMode: Text.WordWrap; text: "Shift+Arrow  swap with a neighbour      Alt+Arrow  send to that edge" }
             Label { width: parent.width; wrapMode: Text.WordWrap; text: "A  anchor: start, center, end      X or Delete  turn off      Enter or Esc  done" }
-            Label { width: parent.width; wrapMode: Text.WordWrap; color: Theme.dim; text: "Mouse: drag a drawer along its edge, past others to reorder. Drag it with the right button to another edge, or here to turn it off. Drag a separator to resize it." }
+            Label { width: parent.width; wrapMode: Text.WordWrap; color: Theme.dim; text: "Mouse: drag a drawer along its edge, or pull it off and drop it anywhere: it goes to the closest edge, or off if dropped here. Esc puts it back. Drag a separator to resize it." }
         }
         Item { id: tray; anchors.bottom: parent.bottom; width: parent.width; height: view.offIds.length > 0 ? 64 : 0 }
     }
 
-    // where a drawer that is off lies in the tray, or under the pointer
+    // where a drawer that is off lies in the tray
     function trayRect(id) {
-        if (view.drag && view.drag.id === id) return { x: view.pointer.x - 60, y: view.pointer.y - 18, w: 120, h: 36 };
         return { x: card.x + 20 + view.offIds.indexOf(id) * 132, y: card.y + card.height - 52, w: 120, h: 36 };
+    }
+
+    // where the held drawer lands
+    Rectangle {
+        id: landing
+        objectName: "landing"
+        readonly property var r: {
+            if (!view.drag || view.drag.target === "") return null;
+            const s = view.segs[view.drag.target][view.drag.id];
+            return s ? view.box(view.drag.target, s.pos, s.len, Drag.DEPTH) : null;
+        }
+        // not under the drawer itself
+        visible: landing.r !== null && (view.drag.on === ""
+            || Math.abs(landing.r.x - view.heldRect.x) > 2 || Math.abs(landing.r.y - view.heldRect.y) > 2)
+        x: landing.r ? landing.r.x : 0; y: landing.r ? landing.r.y : 0
+        width: landing.r ? landing.r.w : 0; height: landing.r ? landing.r.h : 0
+        radius: 6
+        color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.15)
+        border.width: 2
+        border.color: Theme.accent
     }
 
     // ── drawers ──
@@ -243,41 +329,71 @@ PanelWindow {
             readonly property string key: "d:" + block.drawerId
             readonly property string edge: Layout.EDGES.find(e => block.drawerId in view.segs[e]) || ""
             readonly property bool dragged: view.drag !== null && view.drag.id === block.drawerId
+            objectName: "drawer:" + block.drawerId
+            // its place, and the way there while others are dragged past it
             readonly property var rect: {
-                if (block.edge === "") return view.trayRect(block.drawerId);
-                const s = view.segs[block.edge][block.drawerId];
-                return view.box(block.edge, s.pos, s.len, 56);
+                const s = block.edge === "" ? null : view.segs[block.edge][block.drawerId];
+                return s ? view.box(block.edge, s.pos, s.len, Drag.DEPTH) : view.trayRect(block.drawerId);
             }
-            z: block.dragged ? 2 : 0
-            // the others slide out of the way; the dragged one keeps up
-            Behavior on x { enabled: view.drag !== null && !block.dragged; NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-            Behavior on y { enabled: view.drag !== null && !block.dragged; NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-            x: block.rect.x; y: block.rect.y; width: block.rect.w; height: block.rect.h
+            property real px: block.rect.x
+            property real py: block.rect.y
+            readonly property bool slides: view.moving && !block.dragged && settle.id !== block.drawerId
+            Behavior on px { enabled: block.slides; Slide {} }
+            Behavior on py { enabled: block.slides; Slide {} }
+            // from the hand to its place
+            readonly property real away: settle.id === block.drawerId ? settle.left : 0
+            function between(to, from) { return block.away > 0 ? to + (settle.from[from] - to) * block.away : to; }
+            x: block.dragged ? view.heldRect.x : block.between(block.px, "x")
+            y: block.dragged ? view.heldRect.y : block.between(block.py, "y")
+            width: block.dragged ? view.heldRect.width : block.between(block.rect.w, "width")
+            height: block.dragged ? view.heldRect.height : block.between(block.rect.h, "height")
+            z: block.dragged ? 3 : block.away > 0 ? 2 : 0
+            scale: block.dragged ? 1.02 : 1
+            Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+            opacity: block.dragged ? 0.9 : 1
+            // a soft shadow while it is up
+            Repeater {
+                model: block.dragged ? 4 : 0
+                Rectangle {
+                    required property int index
+                    z: -1
+                    anchors.fill: parent
+                    anchors.margins: -3 * (index + 1)
+                    anchors.topMargin: -3 * index
+                    radius: 6 + 3 * (index + 1)
+                    color: Qt.rgba(0, 0, 0, 0.09)
+                }
+            }
             radius: 6
             color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, view.selected.key === block.key ? 0.9 : 0.55)
             border.width: view.selected.key === block.key ? 2 : 0
             border.color: Theme.bright
             Label {
                 anchors.centerIn: parent
-                rotation: block.edge !== "" && Layout.vertical(block.edge) ? -90 : 0
+                readonly property string side: block.dragged ? view.drag.shape : block.edge
+                rotation: side !== "" && Layout.vertical(side) ? -90 : 0
+                Behavior on rotation { enabled: view.moving; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
                 text: block.modelData.label
                 color: Theme.cardTop
                 font.weight: Font.Bold
             }
             TapHandler { onTapped: view.selKey = block.key }
-            component Drag: DragHandler {
+            HoverHandler { cursorShape: view.drag ? Qt.ClosedHandCursor : Qt.OpenHandCursor }
+            // the right button takes it off its edge at once
+            component Grab: DragHandler {
                 target: null
                 dragThreshold: 4
-                readonly property bool anyEdge: acceptedButtons === Qt.RightButton
+                cursorShape: Qt.ClosedHandCursor
                 onActiveChanged: {
-                    if (!active) { view.drag = null; return; }
-                    view.beginDrag(block.drawerId, centroid.scenePressPosition);
-                    view.dragTo(centroid.scenePosition, anyEdge);
+                    if (!active) { view.endDrag(); return; }
+                    view.beginDrag(block.drawerId, centroid.scenePressPosition,
+                        { x: block.x, y: block.y, width: block.width, height: block.height }, acceptedButtons === Qt.RightButton);
+                    view.dragTo(centroid.scenePosition);
                 }
-                onCentroidChanged: if (active) view.dragTo(centroid.scenePosition, anyEdge)
+                onCentroidChanged: if (active) view.dragTo(centroid.scenePosition)
             }
-            Drag { acceptedButtons: Qt.LeftButton }
-            Drag { acceptedButtons: Qt.RightButton }
+            Grab { acceptedButtons: Qt.LeftButton }
+            Grab { acceptedButtons: Qt.RightButton }
         }
     }
 }

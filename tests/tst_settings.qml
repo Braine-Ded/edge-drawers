@@ -87,4 +87,38 @@ TestCase {
         compare(JSON.stringify(left), JSON.stringify({ layout: leftLayout, "todo/strip": true }));
         compare(JSON.stringify(Settings.settle({ layout: leftLayout }, { layout: leftLayout })), "{}");
     }
+
+    // ── shared settings: flat keys, set in Ryoku Hub, in force for every drawer ──
+    readonly property var withShared: Object.assign({}, defaults, { shared: { stripThickness: 6, stripStyle: "tab", arrangeNow: false } })
+    function test_shared_data() {
+        return [
+            { tag: "nothing stored gives the default", stored: {}, key: "stripStyle", want: "tab" },
+            { tag: "a Hub edit reaches the drawer", stored: { stripStyle: "cyber" }, key: "stripStyle", want: "cyber" },
+            { tag: "a stored 0 stays 0", stored: { stripThickness: 0 }, key: "stripThickness", want: 0 },
+            { tag: "a drawer's old copy of it plays no part", stored: { todo: { stripStyle: "line" }, stripStyle: "cyber" }, key: "stripStyle", want: "cyber" },
+        ];
+    }
+    function test_shared(data) {
+        const cfg = Settings.resolve(withShared, data.stored, {});
+        for (const id of ["todo", "system"]) compare(cfg[id][data.key], data.want, id);
+        compare(cfg.todo.width, 360);
+    }
+    function test_unsaved_shared_edit_wins_and_is_written_flat() {
+        const stored = { arrangeNow: true }, pending = { arrangeNow: false };
+        compare(Settings.resolve(withShared, stored, pending).shared.arrangeNow, false);
+        compare(JSON.stringify(Settings.changes(stored, pending)), JSON.stringify({ arrangeNow: false }));
+    }
+
+    // ── the quick view: Ryoku's placement map may move it; it belongs in the centre ──
+    function test_quick_view_moved_data() {
+        const on = place => JSON.stringify([{ id: "other" }, { id: "edge-drawers", placement: place }]);
+        return [
+            { tag: "in the centre", text: on({ framePopout: { edge: "center" } }), want: false },
+            { tag: "moved to an edge", text: on({ framePopout: { edge: "bottom" } }), want: true },
+            { tag: "fresh install, never placed", text: on({}), want: true },
+            { tag: "off or removed: left alone", text: JSON.stringify([{ id: "other" }]), want: false },
+            { tag: "the command failed", text: "", want: false },
+        ];
+    }
+    function test_quick_view_moved(data) { compare(Settings.quickViewMoved(data.text), data.want); }
 }

@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Runs the unit tests, or only the test files named (`tests/run tst_strip.qml`).
+# Quickshell's own types exist only inside `qs`, so the plugin's QML runs here
+# against the stand-ins in tests/stubs. Its layer-shell lines, which QML
+# cannot stand in for, are cut from a throwaway copy.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+copy="$(mktemp -d)"
+trap 'rm -rf "$copy"' EXIT
+cp -r "$root/service" "$root/tests" "$root/manifest.json" "$copy/"
+sed -i -E '/^ *WlrLayershell\.keyboardFocus: !win/,/OnDemand/d; /^ *WlrLayershell\./d; /^import Quickshell.Wayland/d' "$copy"/service/*.qml
+export QT_QPA_PLATFORM=offscreen QML_XHR_ALLOW_FILE_READ=1
+status=0
+if [ $# -eq 0 ]; then set -- "$copy"/tests/tst_*.qml; fi
+for t in "$@"; do
+	timeout 60 /usr/lib/qt6/bin/qmltestrunner -import "$copy/tests/stubs" -input "$copy/tests/$(basename "$t")" || status=1
+done
+exit $status

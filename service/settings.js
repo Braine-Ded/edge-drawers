@@ -1,12 +1,12 @@
 .pragma library
 // How settings combine. No I/O: Main.qml owns the stored copy and the writer.
 //
-// defaults: { layout: {...}, drawers: { <id>: { key: v } } }
+// defaults: { layout: {...}, shared: { key: v }, drawers: { <id>: { key: v } } }
 // stored:   pluginApi.pluginSettings: the layout whole under "layout" (see
-//           layout.js), and each drawer's own settings as one object under
-//           its id
-// pending:  unsaved edits: "layout" for the whole layout, "<id>/key" for one
-//           of a drawer's settings
+//           layout.js), the settings every drawer shares as flat keys (Ryoku
+//           Hub writes those), and each drawer's own as one object under its id
+// pending:  unsaved edits: "layout" for the whole layout, "key" for a shared
+//           setting, "<id>/key" for one of a drawer's
 
 // one value: the default's type wins, so a hand edit can't break the view
 function _pick(def, v) {
@@ -16,9 +16,12 @@ function _pick(def, v) {
     return v;
 }
 
-// { layout, <id>: {...} } with every known key filled
+// { layout, shared, <id>: {...} } with every known key filled; a drawer's
+// settings include the shared ones
 function resolve(defaults, stored, pending) {
-    const out = { layout: _pick(defaults.layout, "layout" in pending ? pending.layout : stored.layout) };
+    const out = { layout: _pick(defaults.layout, "layout" in pending ? pending.layout : stored.layout), shared: {} };
+    for (const k in defaults.shared || {})
+        out.shared[k] = _pick(defaults.shared[k], k in pending ? pending[k] : stored[k]);
     for (const id in defaults.drawers) {
         const s = stored[id] && typeof stored[id] === "object" ? stored[id] : {};
         const pre = id + "/";
@@ -27,7 +30,7 @@ function resolve(defaults, stored, pending) {
             const v = (pre + k) in pending ? pending[pre + k] : s[k];
             cfg[k] = _pick(defaults.drawers[id][k], v);
         }
-        out[id] = cfg;
+        out[id] = Object.assign(cfg, out.shared);
     }
     return out;
 }
@@ -42,8 +45,8 @@ function _same(a, b) {
     return typeof a === "object" || typeof b === "object" ? JSON.stringify(a) === JSON.stringify(b) : String(a) === String(b);
 }
 
-// what to hand ryoku-plugins-place: the layout if it changed, and each changed
-// drawer's whole object (the writer replaces it, so it carries the rest along)
+// what to hand ryoku-plugins-place: the layout and shared settings that
+// changed, and each changed drawer's whole object (the writer replaces it, so it carries the rest along)
 function changes(stored, pending) {
     const out = {};
     for (const k in pending) {
@@ -63,4 +66,17 @@ function settle(stored, pending) {
     for (const k in pending)
         if (!_same(_storedValue(stored, k), pending[k])) out[k] = pending[k];
     return out;
+}
+
+// whether Ryoku has the quick view anywhere but the centre. `text` is what
+// its discover.sh prints: every enabled plugin with its placement. Never
+// placed counts: Ryoku then docks it at the top. A plugin that is off or gone
+// is not listed, so removing this one does not bring its entry back.
+function quickViewMoved(text) {
+    let all;
+    try { all = JSON.parse(text); } catch (e) { return false; }
+    const entry = Array.isArray(all) ? all.find(p => p.id === "edge-drawers") : null;
+    if (!entry) return false;
+    const at = entry.placement && entry.placement.framePopout;
+    return !at || at.edge !== "center";
 }

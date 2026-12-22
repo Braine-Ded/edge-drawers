@@ -36,6 +36,7 @@ Item {
         readonly property string label: "TODO"
         function set(k, v) { if (root.todo) root.todo.set(k, v); }
         function arrange() { if (root.todo) { root.todo.arrange(); closer.running = true; } }
+        function openHub() { if (root.service) { root.service.openHub(); closer.running = true; } }
         function resetSettings() { if (root.todo) root.todo.resetSettings(); }
     }
     Process { id: closer; command: ["ryoku-shell", "plugin", "edge-drawers"] }

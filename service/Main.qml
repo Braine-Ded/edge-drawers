@@ -14,8 +14,10 @@ import "layout.js" as Layout
 // instance to load wins; see leader.js), on every screen.
 //
 // Settings live in plugins.json like every plugin's: the layout of the four
-// edges (layout.js, ADR-0004), edited in the Arrange view, and each drawer's
-// own settings, one object under its id, edited in the drawer.
+// edges (layout.js, ADR-0004), edited in the Arrange view; what every drawer
+// shares (its strip, how it opens and closes), edited in Ryoku Hub > Add-ons;
+// and each drawer's own settings, one object under its id, edited in the
+// drawer.
 Item {
     id: svc
 
@@ -45,21 +47,21 @@ Item {
         // the first layout. A drawer added later stays out of it, so it
         // starts off for everyone.
         layout: { right: { anchor: "end", items: ["system", "todo"], separators: [24, 8, 24] } },
+        // the Hub's fields; the manifest's metadata.settings says the same
+        shared: {
+            strip: true, stripStyle: "tab", stripLabel: true, stripThickness: 6, stripOpacity: 70, stripClick: false,
+            openDelay: 100, closeOnLeave: true, closeDelay: 500, pinOnClick: true,
+            arrangeNow: false
+        },
         drawers: {
             todo: {
                 gap: 8, width: 360, maxRows: 10, radius: 16, opacity: 96, fontSize: 13, accentBorder: false,
-                hoverThickness: 6, hoverLength: "drawer", openDelay: 120, closeOnLeave: true,
-                closeDelay: 500, pinOnClick: true,
-                strip: false, stripClick: true, stripLabel: true, stripThickness: 6,
-                stripMatch: true, stripLength: 120, stripOpacity: 70,
+                hoverThickness: 6, hoverLength: "drawer", stripMatch: true, stripLength: 120,
                 sort: "open-first", hideDone: false, showDates: true, dateFormat: "relative", confirmClear: false
             },
             system: {
                 gap: 8, width: 340, radius: 16, opacity: 96, fontSize: 13, accentBorder: false,
-                hoverThickness: 6, hoverLength: "drawer", openDelay: 120, closeOnLeave: true,
-                closeDelay: 500, pinOnClick: true,
-                strip: true, stripClick: false, stripLabel: true, stripThickness: 6,
-                stripMatch: true, stripLength: 120, stripOpacity: 70,
+                hoverThickness: 6, hoverLength: "drawer", stripMatch: true, stripLength: 120,
                 showCpu: true, showGpu: true, showMem: true, showDisks: true, showNet: true, showBattery: true, showTop: true
             }
         }
@@ -73,6 +75,7 @@ Item {
     // edits, so a copy that is not drawing can't write a stale set back
     onStoredChanged: {
         if (!svc.isLeader) return;
+        svc.checkQuickView();
         const left = Settings.settle(svc.stored, svc.pending);
         if (Object.keys(left).length !== Object.keys(svc.pending).length) svc.pending = left;
     }
@@ -139,6 +142,38 @@ Item {
         svc.commit();
     }
 
+    // the Hub has no buttons, so there the view opens from a switch. It goes
+    // back off with the save made on leaving the view; until then the unsaved
+    // edit keeps a reload or a rebuild from opening the view again.
+    readonly property bool arrangeAsked: svc.isLeader && svc.cfg.shared.arrangeNow
+    onArrangeAskedChanged: Qt.callLater(svc.answerSwitch)
+    function answerSwitch() {
+        if (!svc.arrangeAsked) return;
+        svc.set("arrangeNow", false);
+        svc.arrange();
+    }
+
+    // the settings every drawer shares are in the Hub
+    function openHub() { hub.running = true; }
+    Process { id: hub; command: ["ryoku-shell", "hub", "open", "addons"] }
+
+    // ── the quick view's place ──
+    // Ryoku shows a placement map for every popout plugin, but here only the
+    // quick view would move, onto a hover zone of its own. It belongs in the
+    // centre, so it is put back there whenever plugins.json changes.
+    function checkQuickView() { if (!placement.running && !centre.running) placement.running = true; }
+    Process {
+        id: placement
+        command: ["bash", (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/quickshell/plugins/discover.sh"]
+        stdout: StdioCollector {
+            onStreamFinished: if (Settings.quickViewMoved(this.text)) centre.running = true
+        }
+    }
+    Process {
+        id: centre
+        command: ["ryoku-plugins-place", "edge-drawers", "framePopout", "center", "center"]
+    }
+
     // ── tasks ──
     Store { id: store; lead: svc.isLeader }
     readonly property alias todos: store
@@ -158,6 +193,7 @@ Item {
     // ── one set of drawers per shell ──
     property bool isLeader: false
     Component.onCompleted: svc.isLeader = Leader.claim(svc)
+    onIsLeaderChanged: if (svc.isLeader && svc.pluginApi) svc.checkQuickView()
     Component.onDestruction: Leader.release(svc)
     Timer {
         interval: 300

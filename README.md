@@ -3,8 +3,9 @@
 Slide-out drawers on the edges of the screen for the Ryoku shell. Put any
 drawer on any of the four edges, in any order, or turn it off, in the
 **Arrange view**: open it from a drawer's gear ("Arrange drawers…") or with
-`qs -c shell ipc call edgeDrawers arrange`. Everything else is in each
-drawer's own settings (the gear).
+`qs -c shell ipc call edgeDrawers arrange`. What all drawers share, their
+strips and how they open and close, is in **Ryoku Hub > Add-ons > Edge
+drawers**. The rest is in each drawer's own settings (the gear).
 
 There are two drawers: a todo list and a system monitor.
 By default both sit on the right edge, the system drawer above the todo list.
@@ -71,9 +72,30 @@ graphs of the last 60 seconds.
   its neighbour, only while it is open; nothing else moves.
 - Edges keep out of the space Ryoku's bar and dock reserve.
 - New drawers that arrive with an update start off.
-- Optional edge strip: a thin visible handle that marks where a drawer is,
-  with or without its name. While it is on, it is the only trigger, and it can
-  open on click instead of hover.
+
+## Edge strips and opening
+
+These are in Ryoku Hub > Add-ons > Edge drawers and apply to every drawer.
+
+- An edge strip is a visible handle that marks where a drawer is. While strips
+  are on, they are the only trigger, and they can open on click instead of
+  hover. Turned off, a drawer has an invisible hover zone instead.
+- Styles:
+
+  | Style | Look |
+  | --- | --- |
+  | Tab | solid and rounded, with the drawer's name |
+  | Cyber | hard diagonal ends, slashes, a thin circuit line alongside |
+  | Line | a faint line just off the edge that brightens on hover; no name |
+  | Bracket | only two corner marks and the name |
+
+- Also there: names on or off, thickness, opacity until hovered, the open and
+  close delays, and whether a click inside keeps a drawer open.
+- "Open the Arrange view" is a switch because the Hub has no buttons: it opens
+  the view and goes back off when you leave it.
+- The Hub also shows a placement map for this plugin. Ryoku shows it for every
+  popout plugin and the plugin can't hide it. Here it could only move the
+  centred quick view, so the plugin puts that back in the centre.
 
 ## Keyboard
 
@@ -112,14 +134,19 @@ The plugin's framePopout placement is the centred quick view.
   before it first opens.
 - Runs `mkdir -p` once for its state folder, `cp` to back up a damaged task
   file, `ryoku-plugins-place edge-drawers settings <json>` to save settings,
-  and `ryoku-shell plugin edge-drawers` to close the centred view.
+  `ryoku-shell plugin edge-drawers` to close the centred view, and
+  `ryoku-shell hub open addons` when you ask for the shared settings.
+- Runs Ryoku's own `quickshell/plugins/discover.sh` (read-only) when its
+  settings change, to see where the quick view is placed, and
+  `ryoku-plugins-place edge-drawers framePopout center center` if it was moved.
 - Reads and writes `$XDG_STATE_HOME/ryoku/plugins/edge-drawers/todos.json`
   (a JSON array of `{ id, text, done, created }`).
 - No network access, no privileged commands.
 
 ## Tests
 
-`tests/` holds unit tests for the edge layout, the settings logic and the
-system readings (with a real snapshot in `tests/fixtures/`). Run them
-with `QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tests`.
+`tests/` holds tests for the edge layout, the settings logic, the system
+readings (with a real snapshot in `tests/fixtures/`), and what opens and closes
+a drawer in every strip style. Run them all with `tests/run`, or name files:
+`tests/run tst_drawer.qml`. Quickshell's types are stand-ins (`tests/stubs`).
 They are left out of `git archive`, so an install from an export skips them.

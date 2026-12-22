@@ -81,10 +81,9 @@ PanelWindow {
     function box(pos, len, from, size) { return Layout.box(win.edge, pos, len, from, size, win.width, win.height); }
 
     // ── edge strip ──
-    // the visible handle; while it is on, it is also the whole trigger zone
+    // the visible handle (Strip.qml); while it is on, it is also the whole trigger zone
     readonly property bool strip: win.cfg.strip
     readonly property bool clickOnly: win.strip && win.cfg.stripClick
-    readonly property real stripW: win.cfg.stripLabel ? Math.max(18, win.cfg.stripThickness) : win.cfg.stripThickness
     // "as long as the drawer": its segment, so strip and drawer line up
     readonly property var stripSpan: Layout.span(win.seg, win.ctl.anchor,
         win.cfg.stripMatch ? win.seg.len : win.cfg.stripLabel ? Math.max(56, win.cfg.stripLength) : win.cfg.stripLength)
@@ -125,7 +124,7 @@ PanelWindow {
     // neither loses the drawer nor triggers it again
     Item {
         id: trigger
-        readonly property var r: win.box(win.zone.pos, win.zone.len, 0, win.strip ? win.stripW : Math.max(1, win.cfg.hoverThickness))
+        readonly property var r: win.box(win.zone.pos, win.zone.len, 0, win.strip ? handle.depth : Math.max(1, win.cfg.hoverThickness))
         x: trigger.r.x; y: trigger.r.y; width: trigger.r.w; height: trigger.r.h
         HoverHandler {
             id: trigHover
@@ -136,29 +135,19 @@ PanelWindow {
             enabled: win.strip && !win.shown
             onTapped: win.ctl.open(win.screenName, "hover")
         }
-        Rectangle {
+        Strip {
+            id: handle
             anchors.fill: parent
             visible: win.strip && win.reveal < 0.999
-            opacity: (1 - win.reveal) * (trigHover.hovered ? 1 : win.cfg.stripOpacity / 100)
-            Behavior on opacity { enabled: win.reveal === 0; NumberAnimation { duration: 120 } }
-            // rounded on the side facing into the screen
-            readonly property real r: Math.min(win.cfg.radius, win.stripW)
-            topLeftRadius: win.edge === "right" || win.edge === "bottom" ? r : 0
-            topRightRadius: win.edge === "left" || win.edge === "bottom" ? r : 0
-            bottomLeftRadius: win.edge === "right" || win.edge === "top" ? r : 0
-            bottomRightRadius: win.edge === "left" || win.edge === "top" ? r : 0
-            color: Theme.accent
-            Text {
-                anchors.centerIn: parent
-                visible: win.cfg.stripLabel
-                rotation: win.vertical ? -90 : 0
-                text: win.ctl.label
-                color: Theme.cardTop
-                font.family: Theme.font
-                font.pixelSize: 11
-                font.weight: Font.Bold
-                font.letterSpacing: 1
-            }
+            fade: 1 - win.reveal
+            style: win.cfg.stripStyle
+            edge: win.edge
+            label: win.ctl.label
+            showLabel: win.cfg.stripLabel
+            thickness: win.cfg.stripThickness
+            radius: win.cfg.radius
+            hovered: trigHover.hovered
+            restOpacity: win.cfg.stripOpacity / 100
         }
     }
 

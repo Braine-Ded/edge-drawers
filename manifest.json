@@ -1,7 +1,7 @@
 {
   "id": "edge-drawers",
   "name": "Edge drawers",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "author": "Braine-Ded <236178851+Braine-Ded@users.noreply.github.com>",
   "description": "Slide-out drawers on the screen edges that share an edge without overlapping: a todo list with full keyboard control, and a system monitor (CPU, GPU, memory, disks, network, battery, top processes).",
   "license": "MIT",
@@ -17,6 +17,7 @@
     "service/Store.qml",
     "service/ArrangeView.qml",
     "service/Drawer.qml",
+    "service/Strip.qml",
     "service/DrawerCtl.qml",
     "service/TodoBody.qml",
     "service/HelpView.qml",
@@ -48,6 +49,7 @@
   },
   "dependencies": {
     "commands": [
+      "bash",
       "cat",
       "cp",
       "df",
@@ -61,6 +63,118 @@
     ]
   },
   "metadata": {
-    "settings": []
+    "settings": [
+      {
+        "key": "strip",
+        "type": "toggle",
+        "label": "Show a strip where each drawer is",
+        "group": "Edge strips",
+        "default": true
+      },
+      {
+        "key": "stripStyle",
+        "type": "choice",
+        "label": "Style",
+        "group": "Edge strips",
+        "default": "tab",
+        "options": [
+          {
+            "value": "tab",
+            "label": "Tab"
+          },
+          {
+            "value": "cyber",
+            "label": "Cyber"
+          },
+          {
+            "value": "line",
+            "label": "Line"
+          },
+          {
+            "value": "bracket",
+            "label": "Bracket"
+          }
+        ]
+      },
+      {
+        "key": "stripLabel",
+        "type": "toggle",
+        "label": "Show drawer names (not in Line)",
+        "group": "Edge strips",
+        "default": true
+      },
+      {
+        "key": "stripThickness",
+        "type": "slider",
+        "label": "Thickness (px)",
+        "group": "Edge strips",
+        "default": 6,
+        "min": 2,
+        "max": 32,
+        "step": 2,
+        "decimals": 0
+      },
+      {
+        "key": "stripOpacity",
+        "type": "slider",
+        "label": "Opacity until hovered (%)",
+        "group": "Edge strips",
+        "default": 70,
+        "min": 10,
+        "max": 100,
+        "step": 10,
+        "decimals": 0
+      },
+      {
+        "key": "stripClick",
+        "type": "toggle",
+        "label": "Open on click instead of hover",
+        "group": "Edge strips",
+        "default": false
+      },
+      {
+        "key": "openDelay",
+        "type": "slider",
+        "label": "Open delay (ms)",
+        "group": "Opening and closing",
+        "default": 100,
+        "min": 0,
+        "max": 1000,
+        "step": 50,
+        "decimals": 0
+      },
+      {
+        "key": "closeOnLeave",
+        "type": "toggle",
+        "label": "Close when the mouse leaves",
+        "group": "Opening and closing",
+        "default": true
+      },
+      {
+        "key": "closeDelay",
+        "type": "slider",
+        "label": "Close delay (ms)",
+        "group": "Opening and closing",
+        "default": 500,
+        "min": 0,
+        "max": 3000,
+        "step": 100,
+        "decimals": 0
+      },
+      {
+        "key": "pinOnClick",
+        "type": "toggle",
+        "label": "Keep open after a click inside",
+        "group": "Opening and closing",
+        "default": true
+      },
+      {
+        "key": "arrangeNow",
+        "type": "toggle",
+        "label": "Open the Arrange view to move, reorder or turn off drawers",
+        "group": "Arrange drawers",
+        "default": false
+      }
+    ]
   }
 }

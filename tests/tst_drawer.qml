@@ -1,0 +1,165 @@
+import QtQuick
+import QtTest
+import "../service"
+
+// One drawer's window: what opens it and what closes it, whatever the edge and
+// strip style. How a style looks is not tested here.
+Item {
+    id: top
+    width: 100; height: 100
+
+    readonly property var settings: ({
+        width: 300, gap: 8, radius: 16, opacity: 96, accentBorder: false,
+        hoverThickness: 6, hoverLength: "drawer", openDelay: 0, closeOnLeave: true, closeDelay: 0, pinOnClick: true,
+        strip: true, stripStyle: "tab", stripClick: false, stripLabel: true, stripThickness: 6,
+        stripMatch: true, stripLength: 120, stripOpacity: 70
+    })
+    // the drawer's stretch of a 1000 px edge
+    readonly property var segment: ({ pos: 400, len: 200 })
+
+    QtObject {
+        id: fakeSvc
+        function segmentsOn() { return { todo: top.segment }; }
+    }
+    QtObject {
+        id: fakeCtl
+        property var cfg: top.settings
+        property string edge: "right"
+        property string anchor: "end"
+        property int count: 1
+        property string drawerId: "todo"
+        property string label: "TODO"
+        property real restH
+        property real maxH
+        property string mode: ""
+        property string openScreen: ""
+        readonly property bool isOpen: mode !== ""
+        function open(s, how) { openScreen = s; mode = how; }
+        function close() { mode = ""; }
+        function length() { return 200; }
+        property Component body: Component {
+            Item {
+                property bool live: false
+                property bool busy: false
+                property real restHeight: 172
+                property real maxHeight: 172
+                implicitHeight: 172
+                function focusInput() {}
+            }
+        }
+    }
+    Component { id: drawer; Drawer { ctl: fakeCtl; svc: fakeSvc; modelData: ({ name: "TEST-1" }) } }
+
+    TestCase {
+        name: "Drawer"
+        when: windowShown
+        property var win: null
+
+        function start(edge, cfg) {
+            fakeCtl.mode = "";
+            fakeCtl.edge = edge;
+            fakeCtl.cfg = Object.assign({}, top.settings, cfg);
+            win = drawer.createObject(null);
+            waitForRendering(win.contentItem);
+            mouseMove(win.contentItem, win.width / 2, win.height / 2);
+        }
+        function cleanup() { if (win) win.destroy(); win = null; }
+
+        // the point `along` the edge, `off` px in from it
+        function at(edge, along, off) {
+            if (edge === "left") return Qt.point(off, along);
+            if (edge === "right") return Qt.point(win.width - 1 - off, along);
+            if (edge === "top") return Qt.point(along, off);
+            return Qt.point(along, win.height - 1 - off);
+        }
+        function point(edge, along, off) { const p = at(edge, along, off); mouseMove(win.contentItem, p.x, p.y); }
+
+        function test_hovering_anywhere_along_the_drawer_opens_it_data() {
+            const out = [];
+            for (const style of ["tab", "cyber", "line", "bracket"])
+                for (const edge of ["top", "right", "bottom", "left"])
+                    for (const along of [402, 500, 598])
+                        out.push({ tag: style + " " + edge + " " + along, style: style, edge: edge, along: along });
+            return out;
+        }
+        function test_hovering_anywhere_along_the_drawer_opens_it(data) {
+            start(data.edge, { stripStyle: data.style });
+            compare(fakeCtl.mode, "");
+            point(data.edge, data.along, 1);
+            tryCompare(fakeCtl, "mode", "hover", 1000);
+        }
+
+        function test_hovering_beside_the_drawer_does_nothing_data() {
+            return ["tab", "cyber", "line", "bracket"].map(s => ({ tag: s, style: s }));
+        }
+        function test_hovering_beside_the_drawer_does_nothing(data) {
+            start("right", { stripStyle: data.style });
+            point("right", 390, 1); wait(60);
+            compare(fakeCtl.mode, "");
+            point("right", 610, 1); wait(60);
+            compare(fakeCtl.mode, "");
+        }
+
+        // a thin strip is still easy to hit
+        function test_every_style_reaches_at_least_6px_in_data() { return test_hovering_beside_the_drawer_does_nothing_data(); }
+        function test_every_style_reaches_at_least_6px_in(data) {
+            start("right", { stripStyle: data.style, stripLabel: false, stripThickness: 6 });
+            point("right", 500, 5);
+            tryCompare(fakeCtl, "mode", "hover", 1000);
+        }
+
+        // all of what a style draws takes the pointer, and no more
+        function test_zone_is_as_deep_as_the_style_data() {
+            return [
+                { tag: "cyber: out to its circuit line", style: "cyber", inside: 21, outside: 26 },
+                { tag: "line: thin, though names are on", style: "line", inside: 7, outside: 12 },
+            ];
+        }
+        function test_zone_is_as_deep_as_the_style(data) {
+            start("right", { stripStyle: data.style, stripLabel: true, stripThickness: 6 });
+            point("right", 500, data.outside); wait(60);
+            compare(fakeCtl.mode, "");
+            point("right", 500, data.inside);
+            tryCompare(fakeCtl, "mode", "hover", 1000);
+        }
+
+        function test_open_on_click_waits_for_the_click_data() { return test_hovering_beside_the_drawer_does_nothing_data(); }
+        function test_open_on_click_waits_for_the_click(data) {
+            start("right", { stripStyle: data.style, stripClick: true });
+            point("right", 402, 1); wait(60);
+            compare(fakeCtl.mode, "");
+            const p = at("right", 402, 1);
+            mouseClick(win.contentItem, p.x, p.y);
+            compare(fakeCtl.mode, "hover");
+        }
+
+        function test_open_delay() {
+            start("right", { openDelay: 200 });
+            point("right", 500, 1); wait(60);
+            compare(fakeCtl.mode, "");
+            tryCompare(fakeCtl, "mode", "hover", 1000);
+        }
+        function test_leaving_closes_after_the_delay_data() {
+            return [
+                { tag: "closes", cfg: { closeDelay: 200 }, want: "" },
+                { tag: "stays when told to", cfg: { closeDelay: 0, closeOnLeave: false }, want: "hover" },
+            ];
+        }
+        function test_leaving_closes_after_the_delay(data) {
+            start("right", data.cfg);
+            point("right", 500, 1);
+            tryCompare(fakeCtl, "mode", "hover", 1000);
+            point("right", 100, 200); wait(60);
+            compare(fakeCtl.mode, "hover");
+            wait(300);
+            compare(fakeCtl.mode, data.want);
+        }
+        function test_no_strip_leaves_the_hover_zone() {
+            start("right", { strip: false, hoverThickness: 6 });
+            point("right", 500, 10); wait(60);
+            compare(fakeCtl.mode, "");
+            point("right", 500, 3);
+            tryCompare(fakeCtl, "mode", "hover", 1000);
+        }
+    }
+}

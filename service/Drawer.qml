@@ -87,9 +87,8 @@ PanelWindow {
     readonly property real restH: body.item ? body.item.restHeight + 2 * win.pad : 120
     readonly property real maxH: body.item ? body.item.maxHeight + 2 * win.pad : 120
     // reported after the change settles: the layout reads them back
-    function report() { win.ctl.restH = win.restH; win.ctl.maxH = win.maxH; }
+    function report() { win.ctl.restH = win.restH; }
     onRestHChanged: Qt.callLater(win.report)
-    onMaxHChanged: Qt.callLater(win.report)
     // the panel's size across the edge, and the window's
     readonly property real depth: win.vertical ? win.cfg.width : win.liveH
     readonly property real room: (win.vertical ? win.cfg.width : Math.max(win.liveH, win.maxH)) + win.cfg.gap + win.rim + 24

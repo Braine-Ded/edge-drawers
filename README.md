@@ -65,8 +65,8 @@ graphs of the last 60 seconds.
   stretches to fill what is left; you set the others. A drawer that grows
   (more tasks) pushes only the drawers beyond it, away from the anchor.
 - Too long for the screen: the separators you set shrink first, then the
-  drawers. In the Arrange view separators only grow as far as fits with
-  every drawer at its largest.
+  drawers. So a drawer can go all the way to either end of its edge, and
+  stays on the screen when another one grows.
 - A drawer's strip or hover zone is as long as the drawer, unless its gear says
   otherwise.
 - A settings page taller than the drawer grows away from the anchor, over

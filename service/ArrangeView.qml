@@ -101,14 +101,6 @@ PanelWindow {
         Keys.onPressed: ev => view.key(ev)
     }
 
-    // the screen edge nearest a point, or "" in the middle (off)
-    function edgeNear(p) {
-        const d = { left: p.x, right: view.width - p.x, top: p.y, bottom: view.height - p.y };
-        let best = "";
-        for (const e of Layout.EDGES) if (d[e] < 160 && (best === "" || d[e] < d[best])) best = e;
-        return best;
-    }
-
     component Label: Text {
         color: Theme.bright
         font.family: Theme.font
@@ -213,7 +205,7 @@ PanelWindow {
                     return { x: card.x + 20 + i * 132, y: card.y + card.height - 52, w: 120, h: 36 };
                 }
                 const s = view.segs[block.edge][block.drawerId];
-                return view.box(block.edge, s.pos, s.len, 56);
+                return view.box(block.edge, s.pos, s.len, Layout.BLOCK_DEPTH);
             }
             x: block.rect.x; y: block.rect.y; width: block.rect.w; height: block.rect.h
             radius: 6
@@ -235,8 +227,9 @@ PanelWindow {
                     view.selKey = block.key;
                     if (active) { start = view.layout; return; }
                     // dropped by another edge, or in the middle: it goes there
-                    const to = view.edgeNear(centroid.scenePosition);
-                    if (start && to !== Layout.edgeOf(start, block.drawerId)) view.apply(Layout.send(start, block.drawerId, to, view.fit));
+                    const from = start ? Layout.edgeOf(start, block.drawerId) : "";
+                    const to = Layout.dropEdge(centroid.scenePosition.x, centroid.scenePosition.y, view.width, view.height, from);
+                    if (start && to !== from) view.apply(Layout.send(start, block.drawerId, to, view.fit));
                     start = null;
                 }
                 onTranslationChanged: {

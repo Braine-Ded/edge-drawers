@@ -16,11 +16,11 @@ TestCase {
         for (const e of Layout.EDGES) out[e] = edges[e] || edge("end", [], [24]);
         return out;
     }
-    // room for everything: a 1000 px edge, every drawer at most 300 long
-    function fit(max) {
-        const m = max || 300;
-        const f = { length: {}, max: {} };
-        for (const e of Layout.EDGES) { f.length[e] = 1000; f.max[e] = { a: m, b: m, c: m }; }
+    // room for everything: a 1000 px edge, every drawer 300 long
+    function fit(size) {
+        const m = size || 300;
+        const f = { length: {}, sizes: {} };
+        for (const e of Layout.EDGES) { f.length[e] = 1000; f.sizes[e] = { a: m, b: m, c: m }; }
         return f;
     }
 
@@ -120,9 +120,9 @@ TestCase {
         compare(Layout.move(l, "a", -30, fit(100)).right.separators, [24, 38, 24]);
     }
 
-    // separators can't grow past what fits with every drawer at its largest
-    function test_move_is_limited_by_drawers_at_their_largest() {
-        // max 300 each: 1000 - 600 = 400 for set separators; 8 + 300 set now
+    // separators can't grow past what fits beside the drawers
+    function test_move_is_limited_by_the_room_left() {
+        // 300 each: 1000 - 600 = 400 for set separators; 8 + 300 set now
         // (the first one stretches)
         const l = layout({ right: edge("end", ["a", "b"], [24, 8, 300]) });
         compare(Layout.move(l, "a", -200, fit(300)).right.separators, [24, 100, 300]);
@@ -133,7 +133,7 @@ TestCase {
         return [
             { tag: "grows", at: 1, by: 16, separators: [24, 24, 24] },
             { tag: "never below 0", at: 2, by: -100, separators: [24, 8, 0] },
-            { tag: "limited by drawers at their largest", at: 2, by: 1000, separators: [24, 8, 392] }, // 1000 - 600 - 8
+            { tag: "limited by the room left", at: 2, by: 1000, separators: [24, 8, 392] }, // 1000 - 600 - 8
             { tag: "the stretching one can't be set", at: 0, by: 50, separators: [24, 8, 24] },
         ];
     }
@@ -202,7 +202,7 @@ TestCase {
     }
 
     // a drawer arriving where there is no room gets no separator to spare
-    function test_send_is_limited_by_drawers_at_their_largest() {
+    function test_send_is_limited_by_the_room_left() {
         const l = layout({ right: edge("end", ["a", "b"], [24, 8, 300]), left: edge("end", ["c"], [24, 24]) });
         const out = Layout.send(l, "c", "right", fit(300));     // 900 of drawers, 308 set already
         compare(out.right.items, ["c", "a", "b"]);
@@ -266,4 +266,17 @@ TestCase {
         ];
     }
     function test_rim(data) { compare(Layout.rim(data.reserved, "right", data.rail), data.want); }
+
+    // ── where a dragged drawer is dropped (1920 x 1080) ──
+    function test_drop_edge_data() {
+        return [
+            { tag: "by another edge", x: 900, y: 40, from: "right", want: "top" },
+            { tag: "in the middle: off", x: 900, y: 500, from: "right", want: "" },
+            { tag: "pushed into the corner: stays on its edge", x: 1900, y: 2, from: "right", want: "right" },
+            { tag: "the same corner, from the top edge", x: 1918, y: 20, from: "top", want: "top" },
+            { tag: "out of the corner along the other edge", x: 1820, y: 2, from: "right", want: "top" },
+            { tag: "from the tray, the nearest", x: 1900, y: 2, from: "", want: "top" },
+        ];
+    }
+    function test_drop_edge(data) { compare(Layout.dropEdge(data.x, data.y, 1920, 1080, data.from), data.want); }
 }

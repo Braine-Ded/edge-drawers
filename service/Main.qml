@@ -121,11 +121,11 @@ Item {
     }
     // how far edits may go on a screen of the given size (see layout.js)
     function fit(w, h) {
-        const f = { length: {}, max: {} };
+        const f = { length: {}, sizes: {} };
         for (const e of Layout.EDGES) {
             f.length[e] = Layout.vertical(e) ? h : w;
-            f.max[e] = {};
-            for (const d of svc.drawers) f.max[e][d.drawerId] = d.maxLength(e);
+            f.sizes[e] = {};
+            for (const d of svc.drawers) f.sizes[e][d.drawerId] = d.length(e);
         }
         return f;
     }

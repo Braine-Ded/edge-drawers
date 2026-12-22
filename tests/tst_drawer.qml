@@ -35,7 +35,6 @@ Item {
         property string drawerId: "todo"
         property string label: "TODO"
         property real restH
-        property real maxH
         property string mode: ""
         property string openScreen: ""
         readonly property bool isOpen: mode !== ""

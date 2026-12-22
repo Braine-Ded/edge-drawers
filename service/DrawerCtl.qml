@@ -29,14 +29,12 @@ QtObject {
     }
     function commit() { ctl.svc.commit(); }
 
-    // its height at rest (its list, not its settings page) and at its
-    // largest, as its window reports them
+    // its height at rest (its list, not its settings page), as its window
+    // reports it
     property real restH: 200
-    property real maxH: 200
     // its length along an edge: its height on the left and right, its width
     // on the top and bottom
     function length(edge) { return Layout.vertical(edge) ? ctl.restH : ctl.cfg.width; }
-    function maxLength(edge) { return Layout.vertical(edge) ? ctl.maxH : ctl.cfg.width; }
 
     // "" closed | hover | pinned | key
     property string mode: Leader.drawer(ctl.drawerId).mode

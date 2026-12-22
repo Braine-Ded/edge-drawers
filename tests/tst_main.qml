@@ -5,6 +5,7 @@ import Quickshell.Hyprland
 import Ryoku.PluginKit.Singletons
 import "../service"
 import "../service/leader.js" as Leader
+import "../service/layout.js" as Layout
 
 // What the service does with settings made in Ryoku Hub, which it only sees
 // as a changed plugins.json.
@@ -26,7 +27,11 @@ Item {
         // as Ryoku does it: built first, its settings handed over after
         function start(settings) {
             svc = service.createObject(top);
-            svc.pluginApi = api.createObject(svc, { pluginSettings: settings });
+            // assigned, not passed to createObject, which would turn arrays
+            // into something Array.isArray says no to
+            const a = api.createObject(svc);
+            a.pluginSettings = settings;
+            svc.pluginApi = a;
         }
         function saved() {
             return Fake.ran("ryoku-plugins-place").filter(c => c[2] === "settings").map(c => JSON.parse(c[3]));
@@ -107,6 +112,23 @@ Item {
             start({});
             Fake.finishAll();
             compare(moves().length, 1);
+        }
+
+        // ── arranging ──
+        // the drawer farthest from the anchor goes all the way, though the
+        // todo list may grow later
+        function test_a_drawer_can_be_moved_all_the_way_to_the_end() {
+            start({ layout: { right: { anchor: "end", items: ["system", "todo"], separators: [13, 72, 183] } } });
+            svc.drawer("system").restH = 360;
+            svc.drawer("todo").restH = 296;
+            svc.setLayout(Layout.move(svc.layout, "system", -1000, svc.fit(1920, 1076)));
+            compare(svc.segmentsOn("right", 1076).system.pos, 0);
+            compare(svc.segmentsOn("right", 1076).todo.pos, 1076 - 183 - 296);
+            // five more tasks: still at the top, and nothing leaves the edge
+            svc.drawer("todo").restH = 461;
+            const s = svc.segmentsOn("right", 1076);
+            compare(Math.round(s.system.pos), 0);
+            verify(s.todo.pos >= 360 && s.todo.pos + 461 <= 1076);
         }
 
         // ── the frame's rim ──

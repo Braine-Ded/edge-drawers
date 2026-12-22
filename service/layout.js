@@ -10,7 +10,7 @@
 // A drawer is on at most one edge; on none, it is off.
 //
 // Edits return a new layout. `fit` bounds how far separators may grow:
-//   { length: { <edge>: px }, max: { <edge>: { <id>: largest length } } }
+//   { length: { <edge>: px }, sizes: { <edge>: { <id>: length } } }
 
 var EDGES = ["top", "right", "bottom", "left"];
 var ANCHORS = ["start", "center", "end"];
@@ -79,14 +79,14 @@ function segments(edge, sizes, length) {
     return out;
 }
 
-// how much the set separators of `edge` may still grow, with every drawer on
-// it at its largest
+// how much the set separators of `edge` may still grow. A drawer that grows
+// later makes them shrink (segments), so no room is kept for that.
 function _room(layout, edge, fit) {
     const e = layout[edge];
     const st = stretching(e.anchor, e.items.length);
     const set = _sum(e.separators.filter((v, i) => st.indexOf(i) < 0));
-    const max = _sum(e.items.map(id => fit.max[edge][id] || 0));
-    return Math.max(0, fit.length[edge] - max - set);
+    const taken = _sum(e.items.map(id => fit.sizes[edge][id] || 0));
+    return Math.max(0, fit.length[edge] - taken - set);
 }
 
 // move drawer `id` by `delta` px toward the end of its edge: the separators
@@ -227,4 +227,18 @@ function box(edge, pos, len, from, size, w, h) {
     if (edge === "right") return { x: w - from - size, y: pos, w: size, h: len };
     if (edge === "top") return { x: pos, y: from, w: len, h: size };
     return { x: pos, y: h - from - size, w: len, h: size };
+}
+
+// the edge a drawer dragged from edge `from` ("" = off) lands on when dropped
+// at x, y in a w-by-h window: the nearest within DROP_REACH, or "" in the
+// middle. Over its own edge's blocks it stays there, so pushing it along into
+// a corner doesn't send it round to the next edge.
+var DROP_REACH = 160;
+var BLOCK_DEPTH = 56;   // how deep the Arrange view draws a drawer
+function dropEdge(x, y, w, h, from) {
+    const d = { left: x, right: w - x, top: y, bottom: h - y };
+    if (from && d[from] <= BLOCK_DEPTH) return from;
+    let best = "";
+    for (const e of EDGES) if (d[e] < DROP_REACH && (best === "" || d[e] < d[best])) best = e;
+    return best;
 }

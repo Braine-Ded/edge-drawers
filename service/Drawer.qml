@@ -86,7 +86,7 @@ PanelWindow {
     readonly property bool clickOnly: win.strip && win.cfg.stripClick
     // "as long as the drawer": its segment, so strip and drawer line up
     readonly property var stripSpan: Layout.span(win.seg, win.ctl.anchor,
-        win.cfg.stripMatch ? win.seg.len : win.cfg.stripLabel ? Math.max(56, win.cfg.stripLength) : win.cfg.stripLength)
+        win.cfg.stripMatch ? win.seg.len : stripView.named ? Math.max(56, win.cfg.stripLength) : win.cfg.stripLength)
     // without a strip, the hot zone is the drawer's segment, or the whole
     // edge when the drawer has the edge to itself and asks for it
     readonly property bool wholeEdge: win.ctl.count === 1 && win.cfg.hoverLength === "edge"
@@ -124,7 +124,7 @@ PanelWindow {
     // neither loses the drawer nor triggers it again
     Item {
         id: trigger
-        readonly property var r: win.box(win.zone.pos, win.zone.len, 0, win.strip ? handle.depth : Math.max(1, win.cfg.hoverThickness))
+        readonly property var r: win.box(win.zone.pos, win.zone.len, 0, win.strip ? stripView.depth : Math.max(1, win.cfg.hoverThickness))
         x: trigger.r.x; y: trigger.r.y; width: trigger.r.w; height: trigger.r.h
         HoverHandler {
             id: trigHover
@@ -136,7 +136,7 @@ PanelWindow {
             onTapped: win.ctl.open(win.screenName, "hover")
         }
         Strip {
-            id: handle
+            id: stripView
             anchors.fill: parent
             visible: win.strip && win.reveal < 0.999
             fade: 1 - win.reveal

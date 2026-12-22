@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the unit tests, or only the test files named (`tests/run tst_strip.qml`).
+# Runs the unit tests, or only the test files named (`tests/run tst_drawer.qml`).
 # Quickshell's own types exist only inside `qs`, so the plugin's QML runs here
 # against the stand-ins in tests/stubs. Its layer-shell lines, which QML
 # cannot stand in for, are cut from a throwaway copy.

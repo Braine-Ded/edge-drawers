@@ -137,10 +137,10 @@
         "type": "slider",
         "label": "Open delay (ms)",
         "group": "Opening and closing",
-        "default": 100,
+        "default": 120,
         "min": 0,
         "max": 1000,
-        "step": 50,
+        "step": 20,
         "decimals": 0
       },
       {
@@ -170,10 +170,16 @@
       },
       {
         "key": "arrangeNow",
-        "type": "toggle",
-        "label": "Open the Arrange view to move, reorder or turn off drawers",
+        "type": "choice",
+        "label": "Move, reorder or turn off drawers",
         "group": "Arrange drawers",
-        "default": false
+        "default": "",
+        "options": [
+          {
+            "value": "open",
+            "label": "Open"
+          }
+        ]
       }
     ]
   }

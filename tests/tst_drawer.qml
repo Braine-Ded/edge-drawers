@@ -123,6 +123,15 @@ Item {
             tryCompare(fakeCtl, "mode", "hover", 1000);
         }
 
+        // names need 56 px, but Line never shows them
+        function test_short_line_strip_keeps_its_length() {
+            start("right", { stripStyle: "line", stripLabel: true, stripMatch: false, stripLength: 40 });
+            point("right", 552, 1); wait(60);
+            compare(fakeCtl.mode, "");
+            point("right", 565, 1);
+            tryCompare(fakeCtl, "mode", "hover", 1000);
+        }
+
         function test_open_on_click_waits_for_the_click_data() { return test_hovering_beside_the_drawer_does_nothing_data(); }
         function test_open_on_click_waits_for_the_click(data) {
             start("right", { stripStyle: data.style, stripClick: true });

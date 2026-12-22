@@ -30,50 +30,59 @@ Item {
             return Fake.ran("ryoku-plugins-place").filter(c => c[2] === "settings").map(c => JSON.parse(c[3]));
         }
 
-        // ── the Arrange switch ──
-        function test_switch_opens_the_arrange_view_and_goes_back_off() {
-            start({ arrangeNow: true });
+        // ── the Arrange button ──
+        function test_button_opens_the_arrange_view() {
+            start({ arrangeNow: "open" });
             tryCompare(svc, "arrangeScreen", "TEST-1");
-            svc.endArrange();
-            compare(svc.arrangeScreen, "");
-            compare(saved(), [{ arrangeNow: false }]);
+            // cleared at once: a shell restart now must not open it again
+            compare(saved(), [{ arrangeNow: "" }]);
         }
-        function test_switch_flipped_while_running() {
+        function test_button_pressed_while_running() {
             start({});
             compare(svc.arrangeScreen, "");
-            svc.pluginApi.pluginSettings = { arrangeNow: true };
+            svc.pluginApi.pluginSettings = { arrangeNow: "open" };
             tryCompare(svc, "arrangeScreen", "TEST-1");
         }
         // plugins.json can reload, and the service be rebuilt, before the
-        // switch going off has been saved
+        // press has been cleared
         function test_leaving_does_not_reopen_it() {
-            start({ arrangeNow: true });
+            start({ arrangeNow: "open" });
             tryCompare(svc, "arrangeScreen", "TEST-1");
             svc.endArrange();
-            svc.pluginApi.pluginSettings = { arrangeNow: true, stripOpacity: 50 };
+            svc.pluginApi.pluginSettings = { arrangeNow: "open", stripOpacity: 50 };
             wait(20);
             compare(svc.arrangeScreen, "");
             cleanup();
-            start({ arrangeNow: true });
+            start({ arrangeNow: "open" });
             wait(20);
             compare(svc.arrangeScreen, "");
         }
-        function test_switch_works_again_after_it_went_off() {
-            start({ arrangeNow: true });
+        function test_button_works_again() {
+            start({ arrangeNow: "open" });
             tryCompare(svc, "arrangeScreen", "TEST-1");
             svc.endArrange();
-            svc.pluginApi.pluginSettings = { arrangeNow: false };
-            svc.pluginApi.pluginSettings = { arrangeNow: true };
+            svc.pluginApi.pluginSettings = { arrangeNow: "" };
+            svc.pluginApi.pluginSettings = { arrangeNow: "open" };
             tryCompare(svc, "arrangeScreen", "TEST-1");
         }
         // a copy on another monitor leaves it to the one that draws
         function test_only_the_leader_opens_it() {
             start({});
             const other = service.createObject(top);
-            other.pluginApi = api.createObject(other, { pluginSettings: { arrangeNow: true } });
+            other.pluginApi = api.createObject(other, { pluginSettings: { arrangeNow: "open" } });
             wait(20);
             compare(other.arrangeScreen, "");
             other.destroy();
+        }
+
+        // a drawer opened by a key holds the keyboard, which the Hub needs
+        function test_opening_the_hub_closes_the_drawer() {
+            start({});
+            const d = svc.drawer("todo");
+            d.open("TEST-1", "key");
+            d.openHub();
+            compare(d.mode, "");
+            compare(Fake.ran("ryoku-shell"), [["ryoku-shell", "hub", "open", "addons"]]);
         }
 
         // ── the quick view ──

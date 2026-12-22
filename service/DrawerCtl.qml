@@ -20,7 +20,8 @@ QtObject {
     readonly property string anchor: ctl.isOn ? ctl.svc.layout[ctl.edge].anchor : "end"
     readonly property int count: ctl.isOn ? ctl.svc.layout[ctl.edge].items.length : 0
     function arrange() { ctl.svc.arrange(); }
-    function openHub() { ctl.svc.openHub(); }
+    // closed first: opened by a key it holds the keyboard, which the Hub needs
+    function openHub() { ctl.close(); ctl.svc.openHub(); }
     function set(key, value) { ctl.svc.set(ctl.drawerId + "/" + key, value); }
     function resetSettings() {
         const d = ctl.svc.defaults.drawers[ctl.drawerId];

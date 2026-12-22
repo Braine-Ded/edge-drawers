@@ -91,11 +91,12 @@ These are in Ryoku Hub > Add-ons > Edge drawers and apply to every drawer.
 
 - Also there: names on or off, thickness, opacity until hovered, the open and
   close delays, and whether a click inside keeps a drawer open.
-- "Open the Arrange view" is a switch because the Hub has no buttons: it opens
-  the view and goes back off when you leave it.
+- "Open", under "Arrange drawers", opens the Arrange view. It may stay lit
+  until you reopen the page; it works all the same.
 - The Hub also shows a placement map for this plugin. Ryoku shows it for every
   popout plugin and the plugin can't hide it. Here it could only move the
-  centred quick view, so the plugin puts that back in the centre.
+  centred quick view, so the plugin puts that back in the centre (the map may show the old
+  place until you reopen the page).
 
 ## Keyboard
 
@@ -136,8 +137,8 @@ The plugin's framePopout placement is the centred quick view.
   file, `ryoku-plugins-place edge-drawers settings <json>` to save settings,
   `ryoku-shell plugin edge-drawers` to close the centred view, and
   `ryoku-shell hub open addons` when you ask for the shared settings.
-- Runs Ryoku's own `quickshell/plugins/discover.sh` (read-only) when its
-  settings change, to see where the quick view is placed, and
+- Runs Ryoku's own `quickshell/plugins/discover.sh` (read-only) at start and when
+  its settings change, to see where the quick view is placed, and
   `ryoku-plugins-place edge-drawers framePopout center center` if it was moved.
 - Reads and writes `$XDG_STATE_HOME/ryoku/plugins/edge-drawers/todos.json`
   (a JSON array of `{ id, text, done, created }`).

@@ -187,6 +187,14 @@ function span(seg, anchor, len) {
     return { pos: seg.pos + (seg.len - l) * anchorShare(anchor), len: l };
 }
 
+// the point `along` the edge and `off` px in from it, in a w-by-h window
+function point(edge, along, off, w, h) {
+    if (edge === "left") return { x: off, y: along };
+    if (edge === "right") return { x: w - off, y: along };
+    if (edge === "top") return { x: along, y: off };
+    return { x: along, y: h - off };
+}
+
 // the rectangle { x, y, w, h } in a w-by-h window of a box `len` long at
 // `pos` along `edge`, `size` deep, `from` px off the screen edge
 function box(edge, pos, len, from, size, w, h) {

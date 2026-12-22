@@ -50,8 +50,8 @@ Item {
         // the Hub's fields; the manifest's metadata.settings says the same
         shared: {
             strip: true, stripStyle: "tab", stripLabel: true, stripThickness: 6, stripOpacity: 70, stripClick: false,
-            openDelay: 100, closeOnLeave: true, closeDelay: 500, pinOnClick: true,
-            arrangeNow: false
+            openDelay: 120, closeOnLeave: true, closeDelay: 500, pinOnClick: true,
+            arrangeNow: ""
         },
         drawers: {
             todo: {
@@ -142,14 +142,16 @@ Item {
         svc.commit();
     }
 
-    // the Hub has no buttons, so there the view opens from a switch. It goes
-    // back off with the save made on leaving the view; until then the unsaved
-    // edit keeps a reload or a rebuild from opening the view again.
-    readonly property bool arrangeAsked: svc.isLeader && svc.cfg.shared.arrangeNow
-    onArrangeAskedChanged: Qt.callLater(svc.answerSwitch)
-    function answerSwitch() {
+    // The Hub's button for it is a choice with one option: each press stores
+    // "open". It is cleared at once, before the view holds back saves, so a
+    // restart doesn't open the view again; until the stored copy catches up,
+    // the unsaved edit keeps a reload or a rebuild from doing so.
+    readonly property bool arrangeAsked: svc.isLeader && svc.cfg.shared.arrangeNow === "open"
+    onArrangeAskedChanged: Qt.callLater(svc.answerButton)
+    function answerButton() {
         if (!svc.arrangeAsked) return;
-        svc.set("arrangeNow", false);
+        svc.set("arrangeNow", "");
+        svc.commit();
         svc.arrange();
     }
 
@@ -164,7 +166,8 @@ Item {
     function checkQuickView() { if (!placement.running && !centre.running) placement.running = true; }
     Process {
         id: placement
-        command: ["bash", (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/quickshell/plugins/discover.sh"]
+        readonly property string root: Quickshell.env("RYOKU_SHELL_DIR") || Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")
+        command: ["bash", placement.root + "/quickshell/plugins/discover.sh"]
         stdout: StdioCollector {
             onStreamFinished: if (Settings.quickViewMoved(this.text)) centre.running = true
         }

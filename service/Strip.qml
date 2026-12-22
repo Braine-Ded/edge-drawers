@@ -45,10 +45,8 @@ Item {
 
     // a point `along` the strip, `off` px in from the screen edge
     function at(along, off) {
-        if (strip.edge === "left") return Qt.point(off, along);
-        if (strip.edge === "right") return Qt.point(strip.width - off, along);
-        if (strip.edge === "top") return Qt.point(along, off);
-        return Qt.point(along, strip.height - off);
+        const p = Layout.point(strip.edge, along, off, strip.width, strip.height);
+        return Qt.point(p.x, p.y);
     }
     function path(points) { return points.map(p => strip.at(p[0], p[1])); }
 
@@ -103,11 +101,13 @@ Item {
             readonly property real b: strip.body
             readonly property real cut: Math.min(cy.b * 0.9, cy.len / 4)
             readonly property real wire: cy.b + strip.circuitGap
-            // room for the slashes between the name and the far end
-            readonly property bool slashed: cy.b >= 12 && cy.len >= 130
+            // the slashes sit before the far end, when the name leaves room
+            readonly property real lean: (cy.b - 8) * 0.7
+            readonly property real slashAt: cy.len - cy.cut - cy.lean - 17
+            readonly property bool slashed: cy.b >= 12 && cy.slashAt > cy.len / 2 + (strip.named ? 36 : 0)
             readonly property var slashes: {
-                const out = [], lean = (cy.b - 8) * 0.7, from = cy.len - cy.cut - lean - 17;
-                for (let i = 0; i < 3; i++) out.push(strip.path([[from + i * 7, cy.b - 4], [from + i * 7 + lean, 4]]));
+                const out = [], from = cy.slashAt;
+                for (let i = 0; i < 3; i++) out.push(strip.path([[from + i * 7, cy.b - 4], [from + i * 7 + cy.lean, 4]]));
                 return out;
             }
             Shape {
@@ -149,7 +149,7 @@ Item {
         id: bracket
         Item {
             id: br
-            readonly property real d: strip.depth - 1
+            readonly property real d: strip.depth - 2   // leaves room for the rim
             readonly property real arm: Math.min(20, strip.length / 4)
             readonly property var marks: [
                 strip.path([[1, 2], [1, br.d], [br.arm, br.d]]),

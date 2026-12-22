@@ -129,6 +129,11 @@ Item {
             const s = svc.segmentsOn("right", 1076);
             compare(Math.round(s.system.pos), 0);
             verify(s.todo.pos >= 360 && s.todo.pos + 461 <= 1076);
+            // and with tasks cleared
+            svc.drawer("todo").restH = 263;
+            compare(svc.segmentsOn("right", 1076).system.pos, 0);
+            compare(svc.drawer("system").anchor, "start");
+            compare(svc.drawer("todo").anchor, "end");
         }
 
         // ── the frame's rim ──

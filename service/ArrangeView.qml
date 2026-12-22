@@ -42,7 +42,14 @@ PanelWindow {
         const to = k === items.length ? view.lengthOf(edge) : s[items[k]].pos;
         return { pos: from, len: Math.max(0, to - from) };
     }
-    function stretches(edge, k) { return Layout.stretching(view.layout[edge].anchor, view.layout[edge].items.length).indexOf(k) >= 0; }
+    function stretches(edge, k) { return Layout.stretching(view.layout[edge]).indexOf(k) >= 0; }
+
+    // where the selected drawer is held, if that is not its edge's anchor
+    function heldNote(s) {
+        const e = view.layout[s.edge], end = Layout.holdsTo(e, s.id);
+        if (end === e.anchor) return "";
+        return "; held at the " + (Layout.vertical(s.edge) ? (end === "start" ? "top" : "bottom") : (end === "start" ? "left" : "right"));
+    }
 
     // ── selection ──
     // every stop in Tab order: each edge's separators and drawers from its
@@ -88,7 +95,7 @@ PanelWindow {
             view.apply(Layout.resize(view.layout, s.edge, s.k, (k === Qt.Key_Minus ? -1 : 1) * px, view.fit));
         else if (k === Qt.Key_A && s.edge !== "") {
             const a = Layout.ANCHORS;
-            view.apply(Layout.setAnchor(view.layout, s.edge, a[(a.indexOf(view.layout[s.edge].anchor) + 1) % a.length]));
+            view.apply(Layout.setAnchor(view.layout, s.edge, a[(a.indexOf(view.layout[s.edge].anchor) + 1) % a.length], view.fit));
         }
         else if ((k === Qt.Key_Delete || k === Qt.Key_Backspace || k === Qt.Key_X) && s.kind === "drawer")
             view.apply(Layout.send(view.layout, s.id, "", view.fit));
@@ -177,7 +184,7 @@ PanelWindow {
                     const s = view.selected;
                     if (!s) return "";
                     if (s.kind === "separator") return "Separator on the " + s.edge + " edge" + (view.stretches(s.edge, s.k) ? ": fills what is left (anchor " + view.layout[s.edge].anchor + ")" : "");
-                    return view.svc.drawer(s.id).label + (s.edge ? " on the " + s.edge + " edge, anchor " + view.layout[s.edge].anchor : ": off");
+                    return view.svc.drawer(s.id).label + (s.edge ? " on the " + s.edge + " edge, anchor " + view.layout[s.edge].anchor + view.heldNote(s) : ": off");
                 }
             }
             Item { width: 1; height: 4 }

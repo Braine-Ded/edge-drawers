@@ -125,7 +125,8 @@ TestCase {
         // 300 each: 1000 - 600 = 400 for set separators; 8 + 300 set now
         // (the first one stretches)
         const l = layout({ right: edge("end", ["a", "b"], [24, 8, 300]) });
-        compare(Layout.move(l, "a", -200, fit(300)).right.separators, [24, 100, 300]);
+        // it reached the end, so it is held there: the first is 0 from now on
+        compare(Layout.move(l, "a", -200, fit(300)).right.separators, [0, 100, 300]);
     }
 
     // ── resize a separator: the stretching one gives or takes ──
@@ -226,15 +227,21 @@ TestCase {
             const e = Layout.edgeOf(l, id);
             switch (rnd(5)) {
             case 0: l = Layout.send(l, id, targets[rnd(5)], fit(250)); break;
-            case 1: if (e) l = Layout.move(l, id, rnd(81) - 40, fit(250)); break;
+            case 1: if (e) l = Layout.move(l, id, rnd(601) - 300, fit(250)); break;
             case 2: if (e) l = Layout.swap(l, id, rnd(2) ? 1 : -1); break;
-            case 3: if (e) l = Layout.resize(l, e, rnd(l[e].separators.length), rnd(81) - 40, fit(250)); break;
-            case 4: l = Layout.setAnchor(l, Layout.EDGES[rnd(4)], ["start", "center", "end"][rnd(3)]); break;
+            case 3: if (e) l = Layout.resize(l, e, rnd(l[e].separators.length), rnd(601) - 300, fit(250)); break;
+            case 4: l = Layout.setAnchor(l, Layout.EDGES[rnd(4)], ["start", "center", "end"][rnd(3)], fit(250)); break;
             }
             const seen = [];
             for (const x of Layout.EDGES) {
                 compare(l[x].separators.length, l[x].items.length + 1, "step " + i);
                 for (const g of l[x].separators) verify(g >= 0, "step " + i + ": negative separator");
+                const n = l[x].items.length;
+                for (const k of Layout.stretching(l[x])) verify(k >= 0 && k <= n, "step " + i + ": stretches " + k + " of " + n);
+                let from = 0;
+                const seg = Layout.segments(l[x], l[x].items.map(() => 250), 1000);
+                for (const id of l[x].items) { verify(seg[id].pos >= from - 0.01, "step " + i + ": overlap"); from = seg[id].pos + seg[id].len; }
+                verify(from <= 1000.01, "step " + i + ": off the edge");
                 seen.push(...l[x].items);
             }
             compare(seen.length, new Set(seen).size, "step " + i + ": " + JSON.stringify(l));
@@ -279,4 +286,113 @@ TestCase {
         ];
     }
     function test_drop_edge(data) { compare(Layout.dropEdge(data.x, data.y, 1920, 1080, data.from), data.want); }
+
+    // ── a drawer pushed all the way to an end is held there ──
+    // positions on a 1000 px edge
+    function pos(l, sizes) {
+        const s = Layout.segments(l.right, sizes, 1000);
+        return l.right.items.map(id => Math.round(s[id].pos));
+    }
+    function pushed(anchor, id, by, separators) {
+        return Layout.move(layout({ right: edge(anchor, ["a", "b"], separators || [24, 8, 100]) }), id, by, fit(100));
+    }
+    function test_held_drawer_stays_when_another_changes_length_data() {
+        return [
+            // 100 long each; then the other one 60, then 200
+            { tag: "end anchor, first drawer", anchor: "end", id: "a", by: -2000, at: [0, 800], shrunk: [100, 60], small: [0, 840], grown: [100, 200], big: [0, 700] },
+            { tag: "start anchor, last drawer", anchor: "start", id: "b", by: 2000, at: [24, 900], shrunk: [60, 100], small: [24, 900], grown: [200, 100], big: [24, 900] },
+            { tag: "center anchor", anchor: "center", id: "a", by: -2000, at: [0, 900], shrunk: [100, 60], small: [0, 940], grown: [100, 200], big: [0, 800] },
+        ];
+    }
+    function test_held_drawer_stays_when_another_changes_length(data) {
+        const l = pushed(data.anchor, data.id, data.by);
+        compare(pos(l, [100, 100]), data.at);
+        compare(pos(l, data.shrunk), data.small);
+        compare(pos(l, data.grown), data.big);
+    }
+    function test_one_px_short_is_not_held() {
+        const l = pushed("end", "a", -691);     // 1000 - 100 - 200 - 8 = 692 to the end
+        compare(pos(l, [100, 100]), [1, 800]);
+        compare(pos(l, [100, 60]), [41, 840]);
+    }
+    function test_a_lone_drawer_is_held() {
+        const l = Layout.move(layout({ right: edge("end", ["a"], [24, 40]) }), "a", -2000, fit(100));
+        compare(pos(l, [100]), [0]);
+        compare(pos(l, [60]), [0]);
+    }
+    // against a held drawer counts too
+    function test_a_drawer_pushed_against_a_held_one_is_held() {
+        let l = layout({ right: edge("end", ["a", "b", "c"], [24, 8, 8, 24]) });
+        l = Layout.move(l, "a", -2000, fit(100));
+        l = Layout.move(l, "b", -2000, fit(100));
+        compare(pos(l, [100, 100, 100]), [0, 100, 876]);
+        compare(pos(l, [100, 100, 50]), [0, 100, 926]);
+    }
+    function test_leaving_the_end_lets_go_data() {
+        return [
+            { tag: "moved", act: l => Layout.move(l, "a", 50, fit(100)) },
+            { tag: "its separator resized", act: l => Layout.resize(l, "right", 0, 50, fit(100)) },
+        ];
+    }
+    function test_leaving_the_end_lets_go(data) {
+        const l = data.act(pushed("end", "a", -2000));
+        compare(pos(l, [100, 100]), [50, 800]);
+        compare(pos(l, [100, 60]), [90, 840]);   // holds to the anchor again
+    }
+    function test_other_edits_keep_it_held() {
+        let l = pushed("end", "a", -2000);
+        l = Layout.move(l, "b", 30, fit(100));
+        compare(pos(l, [100, 100]), [0, 830]);
+        l = Layout.resize(l, "right", 2, 20, fit(100));
+        compare(pos(l, [100, 100]), [0, 810]);
+        l = Layout.swap(l, "a", 1);
+        compare(l.right.items, ["b", "a"]);
+        compare(pos(l, [100, 60]), [0, 850]);
+    }
+    function test_changing_the_anchor_lets_go() {
+        const l = Layout.setAnchor(pushed("end", "a", -2000), "right", "start", fit(100));
+        compare(pos(l, [100, 100]), [0, 800]);
+        compare(pos(l, [60, 100]), [0, 760]);
+    }
+    // a new drawer joins without moving the held one or the others
+    function test_joining_beside_a_held_drawer_data() {
+        return [
+            { tag: "end anchor", anchor: "end", id: "a", by: -2000, items: ["a", "c", "b"], at: [0, 692, 800] },
+            { tag: "start anchor", anchor: "start", id: "b", by: 2000, items: ["a", "c", "b"], at: [24, 132, 900] },
+        ];
+    }
+    function test_joining_beside_a_held_drawer(data) {
+        const l = Layout.send(pushed(data.anchor, data.id, data.by), "c", "right", fit(100));
+        compare(l.right.items, data.items);
+        compare(pos(l, [100, 100, 100]), data.at);
+    }
+    function test_joining_a_lone_held_drawer() {
+        const l = Layout.move(layout({ right: edge("end", ["a"], [24, 40]) }), "a", -2000, fit(100));
+        compare(pos(Layout.send(l, "c", "right", fit(100)), [100, 100]), [0, 876]);  // 24 from the anchor's end
+    }
+    function test_a_held_drawer_leaving_moves_no_other() {
+        const l = Layout.send(pushed("end", "a", -2000), "a", "", fit(100));
+        compare(pos(l, [100]), [800]);
+        compare(pos(l, [60]), [840]);
+    }
+    function test_held_survives_saving() {
+        const l = pushed("end", "a", -2000), ids = ["a", "b", "c"];
+        const saved = Layout.normalize(JSON.parse(JSON.stringify(l)), ids);
+        compare(pos(saved, [100, 60]), [0, 840]);
+        compare(Layout.normalize(saved, ids), saved);
+        // nonsense, or a drawer that no longer exists: the anchor decides
+        for (const bad of [-1, 3, 0.5, "x", null]) {
+            const e = Object.assign({}, l.right, { stretches: bad });
+            compare(Layout.stretching(Layout.normalize({ right: e }, ids).right), [0]);
+        }
+        compare(Layout.stretching(Layout.normalize(l, ["b"]).right), [0]);
+    }
+    // a strip shorter than its drawer, or a taller settings page, sits at the
+    // end the drawer holds to
+    function test_end_a_drawer_holds_to() {
+        const l = pushed("end", "a", -2000);
+        compare(Layout.holdsTo(l.right, "a"), "start");
+        compare(Layout.holdsTo(l.right, "b"), "end");
+        compare(Layout.holdsTo(edge("center", ["a"], [24, 24]), "a"), "center");
+    }
 }

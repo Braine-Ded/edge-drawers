@@ -17,7 +17,7 @@ QtObject {
     // drawers share the edge
     readonly property string edge: ctl.svc.edgeOf(ctl.drawerId)
     readonly property bool isOn: ctl.edge !== ""
-    readonly property string anchor: ctl.isOn ? ctl.svc.layout[ctl.edge].anchor : "end"
+    readonly property string anchor: ctl.isOn ? Layout.holdsTo(ctl.svc.layout[ctl.edge], ctl.drawerId) : "end"
     readonly property int count: ctl.isOn ? ctl.svc.layout[ctl.edge].items.length : 0
     function arrange() { ctl.svc.arrange(); }
     // closed first: opened by a key it holds the keyboard, which the Hub needs

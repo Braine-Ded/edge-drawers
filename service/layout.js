@@ -2,11 +2,13 @@
 // The edge layout (ADR-0004). No I/O: Main.qml holds the layout, Drawer.qml
 // and ArrangeView.qml ask it where things go.
 //
-// layout: { top|right|bottom|left: { anchor, items, separators } }
+// layout: { top|right|bottom|left: { anchor, items, separators, stretches? } }
 //   anchor: "start" (top or left end) | "center" | "end" (bottom or right end)
 //   items:  drawer ids, from the start of the edge to its end
 //   separators:   the N+1 separators in px: before, between and after the drawers.
 //           The stretching one(s) keep a value but it plays no part.
+//   stretches: set while a drawer is held at an end the anchor is not at: the
+//           separator that stretches instead of the anchor's (move)
 // A drawer is on at most one edge; on none, it is off.
 //
 // Edits return a new layout. `fit` bounds how far separators may grow:
@@ -21,9 +23,25 @@ function _sum(a) { return a.reduce((x, y) => x + y, 0); }
 function _copy(layout) { return JSON.parse(JSON.stringify(layout)); }
 function _separator(v) { const n = Number(v); return isFinite(n) && n > 0 ? Math.round(n) : 0; }
 
-// the separators that stretch, for an edge with n drawers
-function stretching(anchor, n) {
-    return anchor === "start" ? [n] : anchor === "center" ? [0, n] : [0];
+// the separators of an edge that stretch
+function stretching(edge) { return _held(edge) ? [edge.stretches] : _byAnchor(edge); }
+function _byAnchor(edge) {
+    const n = edge.items.length;
+    return edge.anchor === "start" ? [n] : edge.anchor === "center" ? [0, n] : [0];
+}
+function _held(edge) { return edge.stretches !== undefined; }
+
+// separator k stretches from now on; the anchor's own needs no mention
+function _stretch(edge, k) {
+    delete edge.stretches;
+    const own = _byAnchor(edge);
+    if (own.length > 1 || own[0] !== k) edge.stretches = k;
+}
+
+// the end of its edge a drawer holds to: the anchor, or the end on its side
+// of the separator that stretches instead
+function holdsTo(edge, id) {
+    return !_held(edge) ? edge.anchor : edge.items.indexOf(id) < edge.stretches ? "start" : "end";
 }
 
 function edgeOf(layout, id) {
@@ -49,6 +67,10 @@ function normalize(stored, ids) {
         });
         if (!rawSeparators && items.length > 0) separators[separators.length - 1] = EDGE_SEPARATOR;
         out[e] = { anchor: ANCHORS.indexOf(s.anchor) >= 0 ? s.anchor : "end", items: items, separators: separators };
+        // it counts separators, so it means nothing once some are gone
+        const k = s.stretches;
+        if (rawSeparators && items.length === raw.length && items.length > 0
+            && typeof k === "number" && k % 1 === 0 && k >= 0 && k <= items.length) _stretch(out[e], k);
     }
     return out;
 }
@@ -58,7 +80,7 @@ function normalize(stored, ids) {
 // Too long to fit: the set separators shrink by the same share, then the
 // drawers; nothing leaves the edge.
 function segments(edge, sizes, length) {
-    const st = stretching(edge.anchor, edge.items.length);
+    const st = stretching(edge);
     let g = edge.separators.map((v, i) => st.indexOf(i) >= 0 ? 0 : v);
     let s = sizes.slice();
     const gs = _sum(g), ss = _sum(s);
@@ -83,39 +105,69 @@ function segments(edge, sizes, length) {
 // later makes them shrink (segments), so no room is kept for that.
 function _room(layout, edge, fit) {
     const e = layout[edge];
-    const st = stretching(e.anchor, e.items.length);
+    const st = stretching(e);
     const set = _sum(e.separators.filter((v, i) => st.indexOf(i) < 0));
     const taken = _sum(e.items.map(id => fit.sizes[edge][id] || 0));
     return Math.max(0, fit.length[edge] - taken - set);
 }
 
+// the anchor's separator stretches again, and nothing moves: the one that did
+// keeps its size
+function _letGo(layout, edge, fit) {
+    if (!_held(layout[edge])) return layout;
+    const out = _copy(layout);
+    out[edge].separators[layout[edge].stretches] = _room(layout, edge, fit);
+    delete out[edge].stretches;
+    return out;
+}
+
+// whether moving drawer i by d takes it off an end that only holding keeps it at
+function _leavesEnd(e, i, d) {
+    const n = e.items.length;
+    return _held(e) && (d > 0 && i === 0 && e.anchor !== "start" && e.separators[0] === 0
+                     || d < 0 && i === n - 1 && e.anchor !== "end" && e.separators[n] === 0);
+}
+
 // move drawer `id` by `delta` px toward the end of its edge: the separators
 // on either side trade, so nothing else moves. Beside the stretching one, the
 // other alone changes.
+// Pushed until the stretching one has nothing left, the drawer is held there:
+// the separator on its other side stretches instead, so it stays when another
+// drawer changes length. Moved off the end again, it is let go.
 function move(layout, id, delta, fit) {
     const edge = edgeOf(layout, id);
     if (!edge) return layout;
-    const e = layout[edge];
-    const i = e.items.indexOf(id);
-    const st = stretching(e.anchor, e.items.length);
+    const i = layout[edge].items.indexOf(id);
+    const out = _copy(_leavesEnd(layout[edge], i, delta) ? _letGo(layout, edge, fit) : layout);
+    const e = out[edge];
+    const st = stretching(e);
     const before = st.indexOf(i) < 0, after = st.indexOf(i + 1) < 0;
     if (!before && !after) return layout;
     let d = delta;
     if (before) d = Math.max(d, -e.separators[i]);
     if (after) d = Math.min(d, e.separators[i + 1]);
-    const room = _room(layout, edge, fit);
+    const room = _room(out, edge, fit);
     if (!before) d = Math.max(d, -room);
     if (!after) d = Math.min(d, room);
-    const out = _copy(layout);
-    if (before) out[edge].separators[i] += d;
-    if (after) out[edge].separators[i + 1] -= d;
+    const hold = !before && delta < 0 && d === -room || !after && delta > 0 && d === room;
+    if (d === 0 && !hold) return layout;
+    if (before) e.separators[i] += d;
+    if (after) e.separators[i + 1] -= d;
+    if (hold) {
+        for (const k of st) e.separators[k] = 0;
+        _stretch(e, before ? i : i + 1);
+    }
     return out;
 }
 
 // separator `k` of `edge` grows by `delta`; the stretching one gives or takes
 function resize(layout, edge, k, delta, fit) {
     const e = layout[edge];
-    if (k < 0 || k >= e.separators.length || stretching(e.anchor, e.items.length).indexOf(k) >= 0) return layout;
+    if (k < 0 || k >= e.separators.length || stretching(e).indexOf(k) >= 0) return layout;
+    // the one between a held drawer and its end: the drawer moves off it
+    const n = e.items.length;
+    if (k === 0 && _leavesEnd(e, 0, delta)) return move(layout, e.items[0], delta, fit);
+    if (k === n && _leavesEnd(e, n - 1, -delta)) return move(layout, e.items[n - 1], -delta, fit);
     const out = _copy(layout);
     out[edge].separators[k] = Math.max(0, e.separators[k] + Math.min(delta, _room(layout, edge, fit)));
     return out;
@@ -136,7 +188,8 @@ function swap(layout, id, dir) {
 }
 
 // drawer `id` to edge `to` ("" = off). It joins at the end away from the
-// anchor, JOIN_SEPARATOR from its neighbour, as far as there is room.
+// anchor, JOIN_SEPARATOR from its neighbour, as far as there is room; a held
+// drawer keeps its end, so it joins before that one.
 function send(layout, id, to, fit) {
     const from = edgeOf(layout, id);
     if (from === to) return layout;
@@ -145,10 +198,12 @@ function send(layout, id, to, fit) {
         // its two separators merge, so the drawers on the anchor side stay put
         const e = out[from];
         const i = e.items.indexOf(id);
-        const st = stretching(e.anchor, e.items.length);
+        const st = stretching(e);
         const a = e.separators[i], b = e.separators[i + 1];
         e.items.splice(i, 1);
         e.separators.splice(i, 2, st.indexOf(i) >= 0 ? b : st.indexOf(i + 1) >= 0 ? a : a + b);
+        if (e.items.length === 0) delete e.stretches;
+        else if (_held(e)) _stretch(e, e.stretches > i ? e.stretches - 1 : e.stretches);
     }
     if (!to) return out;
     const e = out[to];
@@ -159,16 +214,23 @@ function send(layout, id, to, fit) {
         e.separators = [e.separators[0], e.separators[0]];
         return out;
     }
-    const k = e.anchor === "end" ? 1 : n;
-    if (e.anchor === "end") e.items.unshift(id); else e.items.push(id);
+    // it goes on the anchor's side of the separator that stretches, with a new
+    // separator on its own anchor side
+    const atEnd = e.anchor === "end";
+    const i = _held(e) ? e.stretches : atEnd ? 0 : n;
+    const k = atEnd ? i + 1 : i;
+    const gap = i === (atEnd ? n : 0) ? EDGE_SEPARATOR : JOIN_SEPARATOR;
+    e.items.splice(i, 0, id);
     e.separators.splice(k, 0, 0);
-    e.separators[k] = Math.min(JOIN_SEPARATOR, _room(out, to, fit));
+    if (_held(e)) _stretch(e, atEnd ? i : i + 1);
+    e.separators[k] = Math.min(gap, _room(out, to, fit));
     return out;
 }
 
-function setAnchor(layout, edge, anchor) {
+// another anchor decides, for held drawers too
+function setAnchor(layout, edge, anchor, fit) {
     if (ANCHORS.indexOf(anchor) < 0 || layout[edge].anchor === anchor) return layout;
-    const out = _copy(layout);
+    const out = _copy(_letGo(layout, edge, fit));
     out[edge].anchor = anchor;
     return out;
 }
@@ -203,7 +265,8 @@ function _holdsBar(rail) {
         && ["start", "top", "center", "end", "bottom"].some(zone => Array.isArray(rail[zone]) && rail[zone].length > 0);
 }
 
-// how far toward the edge's end a shorter thing sits in a longer span
+// how far toward the edge's end a shorter thing sits in a longer span, for a
+// drawer that holds to `anchor` (holdsTo)
 function anchorShare(anchor) { return anchor === "start" ? 0 : anchor === "center" ? 0.5 : 1; }
 
 // a strip or panel of length `len` inside segment `seg`, at the anchor's end

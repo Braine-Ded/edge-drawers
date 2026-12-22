@@ -66,7 +66,9 @@ graphs of the last 60 seconds.
   (more tasks) pushes only the drawers beyond it, away from the anchor.
 - Too long for the screen: the separators you set shrink first, then the
   drawers. So a drawer can go all the way to either end of its edge, and
-  stays on the screen when another one grows.
+  stays on the screen when another one grows. Pushed all the way to an end, it
+  is held there: it stays when the other drawers get longer or shorter, until
+  you move it off again or change the edge's anchor.
 - A drawer's strip or hover zone is as long as the drawer, unless its gear says
   otherwise.
 - A settings page taller than the drawer grows away from the anchor, over

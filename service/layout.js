@@ -178,14 +178,29 @@ function setAnchor(layout, edge, anchor) {
 // drawers stack on the left and right edges, sit side by side on the others
 function vertical(edge) { return edge === "left" || edge === "right"; }
 
-// How much of what is reserved along `edge` a drawer reaches over: a thin rim
-// such as Ryoku's screen frame, so a pointer pushed against the screen edge is
-// on the drawer. Anything thicker is a bar or dock, and is left alone.
-// reserved: px on the left, top, right and bottom, or nothing if unknown.
-var RIM_MAX = 16;
-function rim(reserved, edge) {
-    const px = reserved ? reserved[["left", "top", "right", "bottom"].indexOf(edge)] : 0;
-    return px > 0 && px <= RIM_MAX ? px : 0;
+// How much of the space reserved along `edge` is only the rim of Ryoku's
+// screen frame. A drawer reaches over it, so a pointer pushed against the
+// screen edge is on the drawer. A bar's space is the bar's, down to the one
+// pixel a hidden bar keeps to be hovered.
+//
+// reserved: px on the left, top, right and bottom; nothing if not known.
+// rail: the bar Ryoku has set up for this edge, if any (its frameBars).
+//
+// The frame reserves the same on every edge without a bar: 1 px plus its
+// thickness, which goes up to 24. A dock adds to that, so more than the
+// least-reserved edge is not all rim. An edge with nothing reserved means
+// there is no frame.
+var RIM_MAX = 25;
+function rim(reserved, edge, rail) {
+    if (!reserved || reserved.some(v => !(v >= 1)) || _holdsBar(rail)) return 0;
+    const px = reserved[["left", "top", "right", "bottom"].indexOf(edge)];
+    // 1 px is an edge whose bar is hidden, or a frame with no thickness
+    const thinnest = Math.min.apply(null, reserved.filter(v => v > 1).concat(RIM_MAX));
+    return px <= thinnest ? px : 0;
+}
+function _holdsBar(rail) {
+    return !!rail && rail.enabled === true
+        && ["start", "top", "center", "end", "bottom"].some(zone => Array.isArray(rail[zone]) && rail[zone].length > 0);
 }
 
 // how far toward the edge's end a shorter thing sits in a longer span

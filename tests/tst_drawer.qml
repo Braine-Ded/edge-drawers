@@ -19,8 +19,11 @@ Item {
 
     QtObject {
         id: fakeSvc
-        property var reserved: [0, 0, 0, 0]
-        function reservedOn() { return fakeSvc.reserved; }
+        property var rims: ({})
+        property int frameOpened: 0
+        property int asked: 0
+        function askReserved() { fakeSvc.asked++; }
+        function rimOn(screen, edge) { return fakeSvc.rims[edge] || 0; }
         function segmentsOn() { return { todo: top.segment }; }
     }
     QtObject {
@@ -65,7 +68,7 @@ Item {
             waitForRendering(win.contentItem);
             mouseMove(win.contentItem, win.width / 2, win.height / 2);
         }
-        function cleanup() { fakeSvc.reserved = [0, 0, 0, 0]; if (win) win.destroy(); win = null; }
+        function cleanup() { fakeSvc.rims = {}; if (win) win.destroy(); win = null; }
 
         // the point `along` the edge, `off` px in from it
         function at(edge, along, off) {
@@ -99,11 +102,11 @@ Item {
                 { tag: "right", edge: "right", margins: [0, 0, -2, 0] },
                 { tag: "top", edge: "top", margins: [0, -2, 0, 0] },
                 { tag: "bottom", edge: "bottom", margins: [0, 0, 0, -2] },
-                { tag: "left, beside a 52 px bar", edge: "left", margins: [0, 0, 0, 0] },
+                { tag: "left, where a bar is", edge: "left", margins: [0, 0, 0, 0] },
             ];
         }
         function test_window_reaches_the_screen_edge_over_a_thin_rim(data) {
-            fakeSvc.reserved = [52, 2, 2, 2];
+            fakeSvc.rims = { top: 2, right: 2, bottom: 2 };
             start(data.edge, { stripLabel: false, stripThickness: 6 });
             const m = win.margins;
             compare([m.left, m.top, m.right, m.bottom], data.margins);
@@ -112,11 +115,73 @@ Item {
         }
         // the strip starts past the rim, and all of it still reacts
         function test_strip_keeps_its_depth_past_the_rim() {
-            fakeSvc.reserved = [2, 2, 2, 2];
+            fakeSvc.rims = { right: 2 };
             start("right", { stripLabel: false, stripThickness: 6 });
             point("right", 500, 9); wait(60);
             compare(fakeCtl.mode, "");
             point("right", 500, 7);
+            tryCompare(fakeCtl, "mode", "hover", 1000);
+        }
+
+        // A frame that opens later lies on top and takes the edge's last
+        // pixels, so the window is opened again, above it.
+        SignalSpy { id: remaps; signalName: "visibleChanged" }
+        function test_window_goes_back_above_a_frame_that_opened_later_data() {
+            return [
+                { tag: "on an edge with a rim", rims: { right: 2 }, open: false, want: 2 },
+                { tag: "no rim: menus stay on top", rims: {}, open: false, want: 0 },
+                { tag: "not while the drawer is out", rims: { right: 2 }, open: true, want: 0 },
+            ];
+        }
+        function test_window_goes_back_above_a_frame_that_opened_later(data) {
+            fakeSvc.rims = data.rims;
+            start("right", {});
+            if (data.open) { fakeCtl.open("TEST-1", "key"); wait(300); }
+            remaps.target = win; remaps.clear();
+            fakeSvc.frameOpened++;
+            wait(100);
+            compare(remaps.count, data.want);
+            compare(win.visible, true);
+            if (data.open) { fakeCtl.close(); tryCompare(remaps, "count", 2, 1500); }
+            remaps.target = null;
+        }
+
+        // Saving a setting makes Ryoku rebuild the plugin, open drawers and
+        // all. The new window never sees the pointer leave.
+        function test_rebuilt_while_open_data() {
+            return [
+                { tag: "pointer gone: closes", mode: "hover", cfg: {}, want: "" },
+                { tag: "pinned: stays", mode: "pinned", cfg: {}, want: "pinned" },
+                { tag: "told to stay", mode: "hover", cfg: { closeOnLeave: false }, want: "hover" },
+            ];
+        }
+        function test_rebuilt_while_open(data) {
+            start("right", data.cfg);
+            win.destroy(); wait(20);
+            fakeCtl.openScreen = "TEST-1"; fakeCtl.mode = data.mode;
+            win = drawer.createObject(null);
+            wait(1500);
+            compare(fakeCtl.mode, data.want);
+        }
+        function test_rebuilt_under_the_pointer_stays_open() {
+            start("right", {});
+            win.destroy(); wait(20);
+            fakeCtl.openScreen = "TEST-1"; fakeCtl.mode = "hover";
+            win = drawer.createObject(null);
+            waitForRendering(win.contentItem);
+            point("right", 500, 100);
+            wait(1500);
+            compare(fakeCtl.mode, "hover");
+        }
+
+        // the default thickness must not be the same as any thinner one
+        function test_thickness_counts_with_names_on() {
+            start("right", { stripThickness: 2 });
+            point("right", 500, 16); wait(60);
+            compare(fakeCtl.mode, "");
+            cleanup();
+            start("right", { stripThickness: 6 });
+            point("right", 500, 16);
             tryCompare(fakeCtl, "mode", "hover", 1000);
         }
 
@@ -181,6 +246,9 @@ Item {
         }
         function test_leaving_closes_after_the_delay_data() {
             return [
+                { tag: "cyber closes", cfg: { closeDelay: 200, stripStyle: "cyber" }, want: "" },
+                { tag: "line closes", cfg: { closeDelay: 200, stripStyle: "line" }, want: "" },
+                { tag: "bracket closes", cfg: { closeDelay: 200, stripStyle: "bracket" }, want: "" },
                 { tag: "closes", cfg: { closeDelay: 200 }, want: "" },
                 { tag: "stays when told to", cfg: { closeDelay: 0, closeOnLeave: false }, want: "hover" },
             ];

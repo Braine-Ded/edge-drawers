@@ -33,7 +33,11 @@ PanelWindow {
     property real reveal: 0
     property bool animate: false
     Behavior on reveal { enabled: win.animate; NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
-    Component.onCompleted: { win.reveal = win.shown ? 1 : 0; win.animate = true; }
+    Component.onCompleted: {
+        win.reveal = win.shown ? 1 : 0;
+        win.animate = true;
+        if (win.shown) rebuiltTimer.start();
+    }
 
     // ── which edge ──
     readonly property string edge: win.ctl.edge
@@ -41,7 +45,7 @@ PanelWindow {
 
     anchors { top: win.edge !== "bottom"; bottom: win.edge !== "top"; left: win.edge !== "right"; right: win.edge !== "left" }
     // reach over the frame's thin rim, to the very edge of the screen
-    readonly property real rim: Layout.rim(win.svc.reservedOn(win.modelData), win.edge)
+    readonly property real rim: win.svc.rimOn(win.modelData, win.edge)
     margins {
         top: win.edge === "top" ? -win.rim : 0
         bottom: win.edge === "bottom" ? -win.rim : 0
@@ -63,6 +67,20 @@ PanelWindow {
         Region { item: hold }
     }
 
+    // The frame's window can open after this one, on a new monitor say. It then
+    // lies above and takes the rim's pixels, so this one is opened again.
+    readonly property int frameOpened: win.svc.frameOpened
+    property bool below: false
+    onFrameOpenedChanged: { win.below = true; win.raise(); }
+    onRimChanged: win.raise()
+    onRevealChanged: win.raise()
+    function raise() {
+        if (!win.below || win.rim === 0 || win.shown || win.reveal > 0) return;
+        win.below = false;
+        win.visible = false;
+        Qt.callLater(() => win.visible = true);
+    }
+
     // ── geometry ──
     // heights go to the layout; every screen's copy reports the same numbers
     readonly property real liveH: body.item ? body.item.implicitHeight + 2 * win.pad : 120
@@ -76,6 +94,7 @@ PanelWindow {
     readonly property real depth: win.vertical ? win.cfg.width : win.liveH
     readonly property real room: (win.vertical ? win.cfg.width : Math.max(win.liveH, win.maxH)) + win.cfg.gap + win.rim + 24
     readonly property real length: win.vertical ? win.height : win.width
+    onLengthChanged: win.svc.askReserved()
     readonly property var seg: {
         const s = win.svc.segmentsOn(win.edge, win.length)[win.ctl.drawerId];
         return s ? s : { pos: 0, len: win.ctl.length(win.edge) };
@@ -127,6 +146,13 @@ PanelWindow {
                 win.ctl.close();
         }
     }
+    // Rebuilt while open: if the pointer has left meanwhile, this window never
+    // sees it leave. One still inside is reported well within this time.
+    Timer {
+        id: rebuiltTimer
+        interval: 600
+        onTriggered: if (!win.pointerIn && win.cfg.closeOnLeave) closeTimer.restart()
+    }
     Timer { id: focusTimer; interval: 80; onTriggered: if (body.item) body.item.focusInput() }
 
     // edge hot zone; keeps its size while open, so a pointer resting on it
@@ -146,11 +172,9 @@ PanelWindow {
         }
         Strip {
             id: stripView
-            anchors.fill: parent
-            anchors.topMargin: win.edge === "top" ? win.rim : 0
-            anchors.bottomMargin: win.edge === "bottom" ? win.rim : 0
-            anchors.leftMargin: win.edge === "left" ? win.rim : 0
-            anchors.rightMargin: win.edge === "right" ? win.rim : 0
+            // past the rim, on the screen side of it
+            readonly property var r: Layout.box(win.edge, 0, win.zone.len, win.rim, stripView.depth, trigger.width, trigger.height)
+            x: stripView.r.x; y: stripView.r.y; width: stripView.r.w; height: stripView.r.h
             visible: win.strip && win.reveal < 0.999
             fade: 1 - win.reveal
             style: win.cfg.stripStyle

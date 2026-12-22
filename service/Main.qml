@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
+import Ryoku.PluginKit.Singletons
 import "leader.js" as Leader
 import "settings.js" as Settings
 import "layout.js" as Layout
@@ -129,21 +130,36 @@ Item {
         return f;
     }
 
-    // px reserved on each side of a screen (left, top, right, bottom), as last
-    // told by Hyprland; undefined on other compositors. Hyprland is asked again
-    // when a layer (the frame, a bar) comes or goes, or its config reloads.
-    function reservedOn(screen) {
+    // ── the frame's rim ──
+    // how far a drawer on `edge` reaches over reserved space (layout.js). Only
+    // Hyprland tells what is reserved; on other compositors this is 0.
+    function rimOn(screen, edge) {
         const m = Hyprland.monitorFor(screen);
-        return m && m.lastIpcObject ? m.lastIpcObject.reserved : undefined;
+        const rails = Config.normalizedFrameBars ? Config.normalizedFrameBars.rails : null;
+        return Layout.rim(m && m.lastIpcObject ? m.lastIpcObject.reserved : null, edge, rails ? rails[edge] : null);
     }
+    // Hyprland doesn't say when reserved space changes, so it is asked after
+    // anything that may have: a layer opened or closed, the bars were edited,
+    // or a drawer's edge changed length (Drawer.qml). Ryoku slides the change
+    // in over 250 ms, hence the wait.
+    function askReserved() { askTimer.restart(); }
+    Timer { id: askTimer; interval: 500; running: svc.isLeader; onTriggered: Hyprland.refreshMonitors() }
+    Connections {
+        target: Config
+        function onNormalizedFrameBarsChanged() { svc.askReserved(); }
+    }
+    // counts the times the frame's window opened: on a new monitor, or when
+    // the bar style changes. It then lies above the drawers (Drawer.qml).
+    property int frameOpened: 0
     Connections {
         target: Hyprland
         enabled: svc.isLeader
         function onRawEvent(event) {
-            if (["openlayer", "closelayer", "configreloaded"].indexOf(event.name) >= 0) reservedTimer.restart();
+            if (["openlayer", "closelayer", "configreloaded"].indexOf(event.name) < 0) return;
+            svc.askReserved();
+            if (event.name === "openlayer" && event.data === "ryoku-frame") svc.frameOpened++;
         }
     }
-    Timer { id: reservedTimer; interval: 300; running: svc.isLeader; onTriggered: Hyprland.refreshMonitors() }
 
     // ── the Arrange view ──
     // shown on one screen; leaving it saves

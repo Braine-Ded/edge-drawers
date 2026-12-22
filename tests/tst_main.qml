@@ -1,6 +1,8 @@
 import QtQuick
 import QtTest
 import Quickshell.Io
+import Quickshell.Hyprland
+import Ryoku.PluginKit.Singletons
 import "../service"
 import "../service/leader.js" as Leader
 
@@ -105,6 +107,38 @@ Item {
             start({});
             Fake.finishAll();
             compare(moves().length, 1);
+        }
+
+        // ── the frame's rim ──
+        function test_rim_follows_the_frame_and_the_bars() {
+            Hyprland.reserved = [2, 2, 2, 2];
+            Config.normalizedFrameBars = { rails: {} };
+            start({});
+            compare(svc.rimOn({}, "right"), 2);
+            Config.normalizedFrameBars = { rails: { right: { enabled: true, center: ["clock"] } } };
+            compare(svc.rimOn({}, "right"), 0);
+        }
+        // a bar or the frame can change size without any window coming or going
+        function test_reserved_space_is_asked_for_again_data() {
+            return [
+                { tag: "a window opens", act: () => Hyprland.rawEvent({ name: "openlayer", data: "x" }) },
+                { tag: "a bar is moved or resized", act: () => Config.normalizedFrameBars = { rails: {} } },
+                { tag: "a drawer's edge got longer or shorter", act: () => svc.askReserved() },
+            ];
+        }
+        function test_reserved_space_is_asked_for_again(data) {
+            start({}); wait(700);
+            const before = Hyprland.refreshes;
+            data.act();
+            tryVerify(() => Hyprland.refreshes > before, 1500);
+        }
+        function test_frame_opening_is_noticed() {
+            start({});
+            const before = svc.frameOpened;
+            Hyprland.rawEvent({ name: "openlayer", data: "some-window" });
+            compare(svc.frameOpened, before);
+            Hyprland.rawEvent({ name: "openlayer", data: "ryoku-frame" });
+            compare(svc.frameOpened, before + 1);
         }
 
         // ── the Hub's fields ──

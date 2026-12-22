@@ -240,4 +240,30 @@ TestCase {
             compare(seen.length, new Set(seen).size, "step " + i + ": " + JSON.stringify(l));
         }
     }
+
+    // ── the frame's rim ──
+    // reserved: left, top, right, bottom, as Ryoku's Frame.qml adds it up:
+    // the bar's size, or 1 px without one, plus the frame's thickness; just
+    // 1 px where the bar is hidden
+    function test_rim_data() {
+        const bar = { enabled: true, top: [], center: ["clock"], bottom: [] };
+        const none = { enabled: false, top: ["clock"], center: [], bottom: [] };
+        const empty = { enabled: true, start: [], center: [], end: [] };
+        return [
+            { tag: "no bar, frame 1", reserved: [52, 2, 2, 2], rail: none, want: 2 },
+            { tag: "a bar turned on with nothing in it", reserved: [52, 2, 2, 2], rail: empty, want: 2 },
+            { tag: "no bar, frame at its thickest (24)", reserved: [76, 25, 25, 25], rail: none, want: 25 },
+            { tag: "no bar, frame 0", reserved: [52, 1, 1, 1], rail: none, want: 1 },
+            { tag: "no bar here, another edge's bar hidden", reserved: [1, 2, 2, 2], rail: none, want: 2 },
+            { tag: "a bar", reserved: [2, 2, 52, 2], rail: bar, want: 0 },
+            { tag: "a bar as thin as a frame", reserved: [2, 2, 14, 2], rail: bar, want: 0 },
+            { tag: "a hidden bar keeps its pixel", reserved: [2, 2, 1, 2], rail: bar, want: 0 },
+            { tag: "a dock on top of the frame", reserved: [52, 2, 22, 2], rail: none, want: 0 },
+            { tag: "only docks and bars, no frame", reserved: [0, 42, 20, 0], rail: none, want: 0 },
+            { tag: "nothing reserved", reserved: [0, 0, 0, 0], rail: none, want: 0 },
+            { tag: "not known (niri)", reserved: undefined, rail: none, want: 0 },
+            { tag: "no such rail", reserved: [2, 2, 2, 2], rail: undefined, want: 2 },
+        ];
+    }
+    function test_rim(data) { compare(Layout.rim(data.reserved, "right", data.rail), data.want); }
 }

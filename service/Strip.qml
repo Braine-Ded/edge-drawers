@@ -6,7 +6,7 @@ import "layout.js" as Layout
 
 // The visible handle of a drawer on its edge, in one of the styles below. It
 // fills the item it is put in, which should be `depth` deep: everything a
-// style draws lies within that. Every style scales with `thickness`.
+// style draws lies within that. Every style grows with `thickness`.
 //
 //   tab      solid and rounded, with the name
 //   cyber    hard diagonal ends, slashes, a circuit line alongside
@@ -26,20 +26,28 @@ Item {
     property real fade: 1                // 0 once the drawer is out
 
     readonly property bool vertical: Layout.vertical(strip.edge)
-    readonly property bool named: strip.showLabel && strip.style !== "line"
+    // what each style is: its view, whether it can show the name, how bright
+    // it is at rest, and how far it reaches past its body
+    readonly property var styles: ({
+        tab: { view: tab, names: true, rest: 1, past: 0 },
+        cyber: { view: cyber, names: true, rest: 1, past: strip.circuitGap + 1 },
+        // barely there until hovered
+        line: { view: line, names: false, rest: 0.5, past: 0 },
+        bracket: { view: bracket, names: true, rest: 1, past: 0 }
+    })
+    readonly property var look: strip.styles[strip.style] || strip.styles.tab
+    readonly property bool named: strip.showLabel && strip.look.names
     readonly property real length: strip.vertical ? strip.height : strip.width
-    // the solid or bracketed part, wide enough for the name when it shows
-    readonly property real body: strip.named ? Math.max(18, strip.thickness) : strip.thickness
     readonly property real circuitGap: 5
     readonly property real lineGap: 5
     readonly property real lineWeight: Math.max(1, strip.thickness / 3)
-    readonly property real depth: strip.style === "cyber" ? strip.body + strip.circuitGap + 1
-        : strip.style === "line" ? strip.lineGap + strip.lineWeight + 2
-        : strip.style === "bracket" ? Math.max(8, strip.body)
-        : strip.body
+    // the solid or bracketed part; the name needs 12 px of its own
+    readonly property real body: strip.style === "line" ? strip.lineGap + strip.lineWeight + 2
+        : strip.named ? strip.thickness + 12
+        : strip.style === "bracket" ? Math.max(8, strip.thickness) : strip.thickness
+    readonly property real depth: strip.body + strip.look.past
 
-    // the line is meant to be barely there until hovered
-    property real glow: strip.hovered ? 1 : strip.restOpacity * (strip.style === "line" ? 0.5 : 1)
+    property real glow: strip.hovered ? 1 : strip.restOpacity * strip.look.rest
     Behavior on glow { NumberAnimation { duration: 120 } }
     opacity: strip.glow * strip.fade
 
@@ -75,8 +83,7 @@ Item {
 
     Loader {
         anchors.fill: parent
-        sourceComponent: strip.style === "cyber" ? cyber : strip.style === "line" ? line
-            : strip.style === "bracket" ? bracket : tab
+        sourceComponent: strip.look.view
     }
 
     Component {

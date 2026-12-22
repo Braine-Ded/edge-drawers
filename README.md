@@ -67,12 +67,17 @@ graphs of the last 60 seconds.
 - Too long for the screen: the separators you set shrink first, then the
   drawers. In the Arrange view separators only grow as far as fits with
   every drawer at its largest.
-- A drawer's strip or hover zone is exactly as long as the drawer.
+- A drawer's strip or hover zone is as long as the drawer, unless its gear says
+  otherwise.
 - A settings page taller than the drawer grows away from the anchor, over
   its neighbour, only while it is open; nothing else moves.
-- Edges keep out of the space Ryoku's bar and dock reserve. The screen frame's
-  thin rim still counts as the drawer, so pushing the pointer against the very
-  edge opens it (Hyprland only).
+- Drawers keep out of the space Ryoku's bar and dock reserve, and leave a hidden
+  bar the pixel it is hovered by. The border Ryoku draws around the screen does
+  belong to the drawer, so pushing the pointer against the very edge opens it
+  (Hyprland only; elsewhere the last few pixels don't react).
+- A bar or dock that hides itself in the other bar styles (QS Bar, Orpheus,
+  Python) reserves nothing, so a drawer on the same edge covers part of the
+  strip that reveals it. Keep them on different edges.
 - New drawers that arrive with an update start off.
 
 ## Edge strips and opening
@@ -130,7 +135,7 @@ The plugin's framePopout placement is the centred quick view.
 
 - While the system drawer is open, runs its own `bin/edge-drawers-sysinfo`
   once a second. That script reads `/proc` and `/sys` (CPU, memory, network,
-  processes, battery, sensors) with `cat`, `grep`, `head` and `getconf`, runs
+  processes, battery, sensors) with `cat`, `grep`, `head`, `tail` and `getconf`, runs
   `df` for disk use, and runs `nvidia-smi` (optional; only on NVIDIA machines)
   only when the GPU is already awake. It also runs once when the shell loads,
   to learn which hardware there is, so the drawer's size on the edge is known
@@ -149,7 +154,7 @@ The plugin's framePopout placement is the centred quick view.
 ## Tests
 
 `tests/` holds tests for the edge layout, the settings logic, the system
-readings (with a real snapshot in `tests/fixtures/`), and what opens and closes
-a drawer in every strip style. Run them all with `tests/run`, or name files:
+readings (with a real snapshot in `tests/fixtures/`), and what opens and
+closes a drawer. Run them all with `tests/run`, or name files:
 `tests/run tst_drawer.qml`. Quickshell's types are stand-ins (`tests/stubs`).
 They are left out of `git archive`, so an install from an export skips them.

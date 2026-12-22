@@ -24,7 +24,7 @@ TestCase {
         compare(s.cpu.idle, 9915116);                 // idle + iowait
         compare(s.mem.total, 16109624 * 1024);
         compare(s.mem.avail, 10286480 * 1024);
-        compare(s.net.rx, 485221964);                 // enp48s0 (0) + wlan0
+        compare(s.net.rx, 485221964);                 // enp1s0 (0) + wlan0
         compare(s.net.tx, 164317409);
         compare(s.disks.map(d => d.mount).join(" "), "/ /home");   // /boot left out
         compare(s.disks[1].size, 452189298688);

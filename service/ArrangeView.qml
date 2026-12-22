@@ -79,17 +79,17 @@ PanelWindow {
     }
 
     // ── dragging a drawer (drag.js) ──
-    property var drag: null      // while one is held
+    property var drag: null      // while there is one
     property point pointer       // where
-    // how the held one is drawn: it turns, and comes off or clicks on, smoothly,
+    // how the dragged one is drawn: it turns, and comes off or clicks on, smoothly,
     // but never lags behind the pointer
+    component Turn: NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
     QtObject {
         id: hand
         property bool smooth: false
         property real w; property real h
         property real gx; property real gy
         property real loose          // 0 on its edge .. 1 in the hand
-        component Turn: NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
         Behavior on w { enabled: hand.smooth; Turn {} }
         Behavior on h { enabled: hand.smooth; Turn {} }
         Behavior on gx { enabled: hand.smooth; Turn {} }
@@ -103,24 +103,27 @@ PanelWindow {
         }
     }
     // (once let go, where it was: bindings may still ask while they catch up)
-    readonly property var heldRect: {
+    readonly property var dragRect: {
         if (!view.drag) return settle.from;
         const p = Drag.corner(view.drag, view.pointer.x, view.pointer.y, hand.w, hand.h, hand.gx, hand.gy, hand.loose);
         return { x: p.x, y: p.y, width: hand.w, height: hand.h };
     }
     function beginDrag(id, press, box, inHand) {
         view.selKey = "d:" + id;
+        // caught on its way from the last drag, it stays where it is
+        const caught = settle.id === id && settle.away > 0.02;
         settle.finish();
         view.pointer = press;
-        const d = Drag.begin(view.layout, id, press.x, press.y, box, view.width, view.height, view.fit, inHand);
+        const d = Drag.begin(view.layout, id, press.x, press.y, box, view.width, view.height, view.fit, inHand, caught);
         hand.smooth = false;
         hand.take(d);
+        if (caught) { hand.w = box.width; hand.h = box.height; }
         hand.smooth = true;
         view.drag = d;
     }
     function dragTo(p) {
         if (!view.drag) return;
-        const d = Drag.move(view.drag, p.x, p.y, view.overCard(p));
+        const d = Drag.move(view.drag, p.x, p.y, view.overCard(p), view.fit);
         // from one edge straight onto the next, as in a corner
         if (d.on && view.drag.on && d.on !== view.drag.on) { hand.smooth = false; hand.loose = 1; hand.smooth = true; }
         view.pointer = p;
@@ -132,12 +135,16 @@ PanelWindow {
     function endDrag() {
         if (!view.drag) return;
         settle.id = view.drag.id;
-        settle.from = view.heldRect;
-        settle.left = 1;
+        settle.from = view.dragRect;
+        settle.away = 1;
+        const to = landing.r || view.trayRect(settle.id);
+        // longer for a longer way, so it is seen to go there
+        glide.duration = Math.min(400, 220 + 0.2 * Math.hypot(to.x - settle.from.x, to.y - settle.from.y));
         view.drag = null;
         glide.restart();
     }
     function cancelDrag() {
+        if (!view.drag) return;
         view.apply(view.drag.start);
         view.endDrag();
     }
@@ -145,19 +152,17 @@ PanelWindow {
         id: settle
         property string id: ""
         property var from: ({ x: 0, y: 0, width: 0, height: 0 })
-        property real left: 0        // of the way, 1 .. 0
-        function finish() { glide.stop(); settle.left = 0; settle.id = ""; }
+        property real away: 0        // of the way, 1 .. 0
+        function finish() { glide.stop(); settle.away = 0; settle.id = ""; }
     }
     NumberAnimation {
         id: glide
-        target: settle; property: "left"
+        target: settle; property: "away"
         from: 1; to: 0
-        duration: 260
-        easing.type: Easing.BezierSpline
-        easing.bezierCurve: [0.2, 1, 0.1, 1, 1, 1]
+        easing.type: Easing.OutCubic
         onFinished: settle.id = ""
     }
-    // the others slide while something is held or landing
+    // the others slide while one is dragged or landing
     readonly property bool moving: view.drag !== null || settle.id !== ""
     component Slide: NumberAnimation {
         duration: 200
@@ -295,10 +300,10 @@ PanelWindow {
 
     // where a drawer that is off lies in the tray
     function trayRect(id) {
-        return { x: card.x + 20 + view.offIds.indexOf(id) * 132, y: card.y + card.height - 52, w: 120, h: 36 };
+        return { x: card.x + 20 + view.offIds.indexOf(id) * 132, y: card.y + card.height - 52, w: Drag.CHIP.w, h: Drag.CHIP.h };
     }
 
-    // where the held drawer lands
+    // where the dragged drawer lands
     Rectangle {
         id: landing
         objectName: "landing"
@@ -309,7 +314,7 @@ PanelWindow {
         }
         // not under the drawer itself
         visible: landing.r !== null && (view.drag.on === ""
-            || Math.abs(landing.r.x - view.heldRect.x) > 2 || Math.abs(landing.r.y - view.heldRect.y) > 2)
+            || Math.abs(landing.r.x - view.dragRect.x) > 2 || Math.abs(landing.r.y - view.dragRect.y) > 2)
         x: landing.r ? landing.r.x : 0; y: landing.r ? landing.r.y : 0
         width: landing.r ? landing.r.w : 0; height: landing.r ? landing.r.h : 0
         radius: 6
@@ -341,12 +346,12 @@ PanelWindow {
             Behavior on px { enabled: block.slides; Slide {} }
             Behavior on py { enabled: block.slides; Slide {} }
             // from the hand to its place
-            readonly property real away: settle.id === block.drawerId ? settle.left : 0
+            readonly property real away: settle.id === block.drawerId ? settle.away : 0
             function between(to, from) { return block.away > 0 ? to + (settle.from[from] - to) * block.away : to; }
-            x: block.dragged ? view.heldRect.x : block.between(block.px, "x")
-            y: block.dragged ? view.heldRect.y : block.between(block.py, "y")
-            width: block.dragged ? view.heldRect.width : block.between(block.rect.w, "width")
-            height: block.dragged ? view.heldRect.height : block.between(block.rect.h, "height")
+            x: block.dragged ? view.dragRect.x : block.between(block.px, "x")
+            y: block.dragged ? view.dragRect.y : block.between(block.py, "y")
+            width: block.dragged ? view.dragRect.width : block.between(block.rect.w, "width")
+            height: block.dragged ? view.dragRect.height : block.between(block.rect.h, "height")
             z: block.dragged ? 3 : block.away > 0 ? 2 : 0
             scale: block.dragged ? 1.02 : 1
             Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
@@ -372,28 +377,49 @@ PanelWindow {
                 anchors.centerIn: parent
                 readonly property string side: block.dragged ? view.drag.shape : block.edge
                 rotation: side !== "" && Layout.vertical(side) ? -90 : 0
-                Behavior on rotation { enabled: view.moving; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                Behavior on rotation { enabled: view.moving; Turn {} }
                 text: block.modelData.label
                 color: Theme.cardTop
                 font.weight: Font.Bold
             }
-            TapHandler { onTapped: view.selKey = block.key }
-            HoverHandler { cursorShape: view.drag ? Qt.ClosedHandCursor : Qt.OpenHandCursor }
-            // the right button takes it off its edge at once
-            component Grab: DragHandler {
-                target: null
-                dragThreshold: 4
-                cursorShape: Qt.ClosedHandCursor
-                onActiveChanged: {
-                    if (!active) { view.endDrag(); return; }
-                    view.beginDrag(block.drawerId, centroid.scenePressPosition,
-                        { x: block.x, y: block.y, width: block.width, height: block.height }, acceptedButtons === Qt.RightButton);
-                    view.dragTo(centroid.scenePosition);
+            // not a DragHandler: that lets go when a second button is pressed
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                preventStealing: true
+                cursorShape: view.drag ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                property point from
+                property int button: Qt.NoButton    // the one that began it, and ends it
+                property bool dragging: false
+                onPressed: mouse => {
+                    if (button !== Qt.NoButton) return;
+                    button = mouse.button;
+                    from = mapToItem(null, mouse.x, mouse.y);
+                    view.selKey = block.key;
                 }
-                onCentroidChanged: if (active) view.dragTo(centroid.scenePosition)
+                onPositionChanged: mouse => {
+                    if (button === Qt.NoButton) return;
+                    const p = mapToItem(null, mouse.x, mouse.y);
+                    if (!dragging) {
+                        if (Math.hypot(p.x - from.x, p.y - from.y) < 4) return;
+                        dragging = true;
+                        // the right one takes it off its edge at once
+                        view.beginDrag(block.drawerId, from, { x: block.x, y: block.y, width: block.width, height: block.height }, button === Qt.RightButton);
+                    }
+                    view.dragTo(p);
+                }
+                onReleased: mouse => {
+                    if (mouse.button !== button) return;
+                    if (dragging) view.endDrag();
+                    button = Qt.NoButton;
+                    dragging = false;
+                }
+                onCanceled: {
+                    if (dragging) view.cancelDrag();
+                    button = Qt.NoButton;
+                    dragging = false;
+                }
             }
-            Grab { acceptedButtons: Qt.LeftButton }
-            Grab { acceptedButtons: Qt.RightButton }
         }
     }
 }

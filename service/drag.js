@@ -1,22 +1,26 @@
 .pragma library
 .import "layout.js" as Layout
-// A drawer dragged in the Arrange view: where it is held, and the layout it
-// would leave if let go now. No I/O; ArrangeView.qml draws it.
+// A drawer dragged in the Arrange view: where it is, and the layout it would
+// leave if let go now. No I/O; ArrangeView.qml draws it.
 //
 // On an edge it slides along it like a browser tab: it follows the pointer
 // over its neighbours, which step aside. Pulled away from the edge it is in
 // the hand, and follows the pointer anywhere; its place is then on the edge
 // nearest to the pointer. Close to an edge it clicks on and slides there.
-// Why these rules: .scratch/edge-drawers-drag-feel/research.md in the
-// collection repo.
 //
 // drag: {
 //   id, start,       the drawer, and the layout the drag began with
+//   w, h, fit,       the window's size, and layout.js's `fit`
 //   on,              the edge it slides along, "" = in the hand
 //   shape,           the edge whose shape it has: the last it was on, "" = none
 //   target,          the edge it lands on, "" = off
 //   layout,          with the drawer landed
-//   along, across,   where it is held, as shares of its length and depth
+//   along, across,   the point it is gripped by, as shares of its length and depth
+//   index,           its place among the others on the target edge
+//   entered,         the place it came to that edge at; -1 = not there yet
+//   gripDepth,       how far from its edge the pointer was when it got on it
+//   offEdge, rejoin  the edge it was just pulled off, and how near the pointer
+//                    must get to put it back; "" once it is well away
 // }
 
 var DEPTH = 56;      // of a drawer in the Arrange view, and how near an edge it clicks on
@@ -25,45 +29,48 @@ var REJOIN = 16;     // px back that put it on again
 var EDGE_SLACK = 32; // px another edge must be nearer before the place moves there
 var SWAP_SLACK = 6;  // px past a neighbour's middle before it steps aside
 var GAP = 8;         // kept to a neighbour that has to make room
+var CHIP = { w: 120, h: 36 };   // a drawer that is off
 
 // start dragging `id` at x, y of a w-by-h window. box: where it is drawn now.
-// inHand: take it off its edge at once.
-function begin(layout, id, x, y, box, w, h, fit, inHand) {
+// inHand: take it off its edge at once. loose: it is not on its edge yet, but
+// on the way there from another drag.
+function begin(layout, id, x, y, box, w, h, fit, inHand, loose) {
     const edge = Layout.edgeOf(layout, id);
     const share = (v, from, size) => Math.max(0, Math.min(1, (v - from) / size));
     const sx = share(x, box.x, box.width), sy = share(y, box.y, box.height);
-    const flat = edge !== "" && !Layout.vertical(edge);
+    const upright = Layout.vertical(edge);
     const d = {
         id: id, start: layout, layout: layout, w: w, h: h, fit: fit,
-        on: inHand ? "" : edge, shape: edge, target: edge,
-        along: flat || !edge ? sx : sy, across: flat || !edge ? sy : sx,
-        index: -1, heldAt: 0, left: "", rejoin: 0
+        on: inHand || loose ? "" : edge, shape: edge, target: edge,
+        along: upright ? sy : sx, across: upright ? sx : sy,
+        index: -1, entered: -1, gripDepth: 0, offEdge: "", rejoin: 0
     };
-    if (edge) d.heldAt = _depth(d, edge, x, y);
-    if (inHand) { d.left = edge; d.rejoin = -1; }
+    if (edge) d.gripDepth = _depth(d, edge, x, y);
+    if (inHand) { d.offEdge = edge; d.rejoin = -1; }
     return d;
 }
 
 // the drag with the pointer at x, y. overOff: on the card that turns it off.
-function move(drag, x, y, overOff) {
-    const d = Object.assign({}, drag);
-    if (d.on && _depth(d, d.on, x, y) > d.heldAt + PULL) {
-        d.left = d.on;
-        d.rejoin = d.heldAt + PULL - REJOIN;
+// fit: as it is now, a drawer can change length meanwhile
+function move(drag, x, y, overOff, fit) {
+    const d = Object.assign({}, drag, { fit: fit });
+    if (d.on && _depth(d, d.on, x, y) > d.gripDepth + PULL) {
+        d.offEdge = d.on;
+        d.rejoin = d.gripDepth + PULL - REJOIN;
         d.on = "";
     }
-    // the edge it came off takes it back at once only when really going back
-    if (d.left && _depth(d, d.left, x, y) > DEPTH + PULL) d.left = "";
+    if (d.offEdge && _depth(d, d.offEdge, x, y) > DEPTH + PULL) d.offEdge = "";
     if (!d.on && !overOff) {
-        const near = Layout.EDGES.filter(e => _depth(d, e, x, y) <= (e === d.left ? d.rejoin : DEPTH));
+        const near = Layout.EDGES.filter(e => _depth(d, e, x, y) <= (e === d.offEdge ? d.rejoin : DEPTH));
         if (near.length > 0) {
             d.on = d.shape = near.reduce((a, b) => _depth(d, b, x, y) < _depth(d, a, x, y) ? b : a);
-            d.heldAt = _depth(d, d.on, x, y);
-            d.left = "";
+            d.gripDepth = _depth(d, d.on, x, y);
+            d.offEdge = "";
+            d.entered = -1;    // where it clicks on
         }
     }
     const target = d.on || (overOff ? "" : _nearest(d, x, y));
-    if (target !== d.target) d.index = -1;
+    if (target !== d.target) d.index = d.entered = -1;
     d.target = target;
     _land(d, target === "" ? 0 : Layout.vertical(target) ? y : x);
     return d;
@@ -77,7 +84,7 @@ function _nearest(d, x, y) {
     return Layout.EDGES.reduce((a, b) => far(b) < far(a) ? b : a);
 }
 
-// sets d.layout, and d.index: its place among the others on the target edge
+// sets d.layout, d.index and d.entered; at: the pointer, along the target edge
 function _land(d, at) {
     const from = Layout.edgeOf(d.start, d.id);
     let out = d.start;
@@ -85,8 +92,7 @@ function _land(d, at) {
     if (d.target) {
         const T = d.fit.length[d.target], len = d.fit.sizes[d.target][d.id] || 0;
         const s = Math.max(0, Math.min(T - len, Math.round(at - d.along * len)));
-        const all = _home(d, d.target);
-        const placed = d.target === from ? _slide(d, all, s, len, T) : _join(d, all, s, len, T);
+        const placed = _place(d, from, s, at + (0.5 - d.along) * len, len, T);
         out = Layout.withPlaces(out, d.target, placed, d.id, T);
     }
     d.layout = out;
@@ -101,32 +107,45 @@ function _home(d, edge) {
 function _middle(o) { return o.pos + o.len / 2; }
 function _end(o) { return o.pos + o.len; }
 
-// along the edge it began on: a drawer steps into the space it leaves once
-// its front edge is past that one's middle, and back again likewise
-function _slide(d, all, s, len, T) {
+// Everything on the target edge with the drawer at `s`, or as near as fits.
+// On the edge it slides past the others: one steps aside, by the drawer's
+// length, once the drawer's front edge is over that one's middle, and back
+// again likewise. In the hand over another edge it only looks for the nearest
+// place, so the others stay; `middle` is its own, which may be off the edge.
+function _place(d, from, s, middle, len, T) {
+    const all = _home(d, d.target);
     const began = all.findIndex(o => o.id === d.id);
-    const own = all[began], rest = all.filter(o => o.id !== d.id);
-    const before = own.pos - (began > 0 ? _end(rest[began - 1]) : 0);
-    const after = (began < rest.length ? rest[began].pos : T) - _end(own);
-    const back = len + Math.min(GAP, Math.max(0, after)), on = len + Math.min(GAP, Math.max(0, before));
-    const others = i => rest.map((o, j) => Object.assign({}, o, {
-        pos: j >= began && j < i ? o.pos - back : j < began && j >= i ? o.pos + on : o.pos
-    }));
-    let i = d.index < 0 ? began : d.index;
-    while (i < rest.length && s + len > _middle(others(i)[i]) + SWAP_SLACK) i++;
-    while (i > 0 && s < _middle(others(i)[i - 1]) - SWAP_SLACK) i--;
+    const rest = all.filter(o => o.id !== d.id);
+    const n = rest.length;
+    let back = len + GAP, forth = len + GAP;    // how far the passed ones step
+    if (began >= 0) {
+        // it leaves its own space here, so no more than that and the gap kept
+        const own = all[began];
+        back = len + Math.min(GAP, Math.max(0, (began < n ? rest[began].pos : T) - _end(own)));
+        forth = len + Math.min(GAP, Math.max(0, own.pos - (began > 0 ? _end(rest[began - 1]) : 0)));
+        d.entered = began;
+    } else if (!d.on || d.entered < 0) {
+        let i = d.index < 0 ? rest.filter(o => _middle(o) < middle).length : d.index;
+        while (i < n && middle > _middle(rest[i]) + SWAP_SLACK) i++;
+        while (i > 0 && middle < _middle(rest[i - 1]) - SWAP_SLACK) i--;
+        d.index = d.entered = i;
+        return _fit(rest, i, d.id, s, len, T);
+    }
+    const passed = i => {
+        const out = rest.map(o => Object.assign({}, o));
+        for (let j = d.entered; j < i; j++) out[j].pos = Math.max(out[j].pos - back, j > 0 ? _end(out[j - 1]) : 0);
+        for (let j = d.entered - 1; j >= i; j--) out[j].pos = Math.min(out[j].pos + forth, (j < n - 1 ? out[j + 1].pos : T) - out[j].len);
+        return out;
+    };
+    // a drawer that could step only part of the way comes back later, never at
+    // the point where it stepped aside
+    const wentBack = j => j >= d.entered ? Math.min(_middle(passed(j + 1)[j]), _middle(rest[j]) - len) : _middle(rest[j]);
+    const wentOn = j => j < d.entered ? Math.max(_middle(passed(j)[j]), _middle(rest[j]) + len) : _middle(rest[j]);
+    let i = d.index < 0 ? d.entered : d.index;
+    while (i < n && s + len > wentOn(i) + SWAP_SLACK) i++;
+    while (i > 0 && s < wentBack(i - 1) - SWAP_SLACK) i--;
     d.index = i;
-    return _fit(others(i), i, d.id, s, len, T);
-}
-
-// among the drawers of another edge: before or after each by its middle
-function _join(d, others, s, len, T) {
-    const middle = s + len / 2;
-    let i = d.index < 0 ? others.filter(o => _middle(o) < middle).length : d.index;
-    while (i < others.length && middle > _middle(others[i]) + SWAP_SLACK) i++;
-    while (i > 0 && middle < _middle(others[i - 1]) - SWAP_SLACK) i--;
-    d.index = i;
-    return _fit(others, i, d.id, s, len, T);
+    return _fit(passed(i), i, d.id, s, len, T);
 }
 
 // the drawer at `i` among the others, as near to `s` as its neighbours allow;
@@ -150,20 +169,20 @@ function _fit(others, i, id, s, len, T) {
     return out;
 }
 
-// ── how it is drawn while held ──
+// ── how it is drawn while dragged ──
 
 // its size: as on the edge it was last on; one from the tray is a small chip
 function size(d) {
-    if (!d.shape) return { w: 120, h: 36 };
+    if (!d.shape) return CHIP;
     const len = d.fit.sizes[d.shape][d.id] || 0;
     return Layout.vertical(d.shape) ? { w: DEPTH, h: len } : { w: len, h: DEPTH };
 }
-// the point of it that is held, as shares of its width and height
+// the point it is gripped by, as shares of its width and height
 function grip(d) {
-    return Layout.vertical(d.shape) && d.shape ? { x: d.across, y: d.along } : { x: d.along, y: d.across };
+    return Layout.vertical(d.shape) ? { x: d.across, y: d.along } : { x: d.along, y: d.across };
 }
-// its top left corner with the pointer at x, y, drawn w by h and held at
-// gx, gy. loose: 0 on its edge .. 1 in the hand
+// its top left corner with the pointer at x, y, drawn w by h and
+// gripped at gx, gy. loose: 0 on its edge .. 1 in the hand
 function corner(d, x, y, w, h, gx, gy, loose) {
     const hand = { x: x - gx * w, y: y - gy * h };
     if (!d.shape || loose >= 1) return hand;

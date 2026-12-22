@@ -42,6 +42,7 @@ Item {
         function edge(anchor, items, separators) { return { anchor: anchor, items: items, separators: separators }; }
         function start(edges) {
             fakeSvc.ended = 0;
+            fakeSvc.sizes = { side: 100, flat: 200 };
             fakeSvc.setLayout(edges);
             win = viewC.createObject(null);
             win.visible = true;
@@ -69,7 +70,7 @@ Item {
             return [
                 { tag: "into free space", from: 650, to: 680, at: "a400 b630 c800" },
                 { tag: "stops short of a neighbour it covers less than half", from: 650, to: 790, at: "a400 b700 c800" },
-                // c steps back by b's length and 8 px, b lands where it is held
+                // c steps back by b's length and 8 px, b lands where it is
                 { tag: "past one: its front edge is over the middle", from: 650, to: 860, at: "a400 c692 b810" },
                 { tag: "past one, upward", from: 650, to: 440, at: "b390 a508 c800" },
                 { tag: "past several at once", from: 850, to: 430, at: "c380 a508 b708" },
@@ -83,8 +84,8 @@ Item {
             drag(1890, data.from, data.x2 || 1890, data.to, Qt.LeftButton);
             compare(at("right"), data.at);
         }
-        // wherever it is held, the drawer decides, not the pointer
-        function test_swap_does_not_depend_on_where_it_is_held() {
+        // wherever it is grabbed, the drawer decides, not the pointer
+        function test_swap_does_not_depend_on_where_it_is_grabbed() {
             for (const grab of [5, 50, 95]) {
                 start(three);
                 drag(1890, 600 + grab, 1890, 600 + grab + 150, Qt.LeftButton);
@@ -96,7 +97,7 @@ Item {
                 cleanup();
             }
         }
-        function test_held_drawer_follows_the_pointer_over_its_neighbour() {
+        function test_it_follows_the_pointer_over_its_neighbour() {
             start(three);
             press(1890, 650, Qt.LeftButton);
             for (const y of [660, 700, 745, 780, 850, 1000]) {
@@ -245,6 +246,88 @@ Item {
             drag(1890, 450, 1890, 5, Qt.LeftButton);
             fakeSvc.sizes = { side: 80, flat: 200 };
             compare(at("right").split(" ")[0], "a0");
+            fakeSvc.sizes = { side: 100, flat: 200 };
+        }
+
+        // ── found in review ──
+        // brought from another edge it reaches both ends, past what is there
+        function test_from_another_edge_to_the_very_end_data() {
+            return [
+                { tag: "end, neighbour near it", b: 24, x: 1910, at: ["b", "c"], c: 1720 },
+                { tag: "end, neighbour at it", b: 0, x: 1910, at: ["b", "c"], c: 1720 },
+                { tag: "start, neighbour at it", b: 1720, x: 5, at: ["c", "b"], c: 0 },
+                { tag: "end, grabbed by its first px", b: 0, x: 1910, at: ["b", "c"], c: 1720, grab: 502 },
+                { tag: "start, grabbed by its last px", b: 1720, x: 5, at: ["c", "b"], c: 0, grab: 598 },
+            ];
+        }
+        function test_from_another_edge_to_the_very_end(data) {
+            start({ right: edge("end", ["c"], [24, 480]), top: edge("end", ["b"], [24, data.b]) });
+            const y = data.grab || 550;
+            press(1890, y, Qt.LeftButton);
+            go(1890, y, 960, 200, Qt.LeftButton);
+            go(960, 200, data.x, 5, Qt.LeftButton);
+            release(data.x, 5);
+            compare(fakeSvc.layout.top.items, data.at);
+            const s = fakeSvc.segmentsOn("top", 1920);
+            compare(Math.round(s.c.pos), data.c);
+        }
+        // clicked onto another edge, neighbours step aside by the same rule
+        function test_swaps_alike_on_another_edge() {
+            start({ right: edge("end", ["c"], [24, 480]), top: edge("end", ["b"], [24, 300]) });    // b 1420-1620
+            press(1890, 550, Qt.LeftButton);
+            go(1890, 550, 1000, 300, Qt.LeftButton);
+            go(1000, 300, 1000, 20, Qt.LeftButton);
+            go(1000, 20, 1420, 20, Qt.LeftButton);          // front edge at 1520, b's middle
+            compare(fakeSvc.layout.top.items, ["c", "b"]);
+            go(1420, 20, 1430, 20, Qt.LeftButton);
+            compare(fakeSvc.layout.top.items, ["b", "c"]);
+            for (const x of [1426, 1431, 1424]) {           // no flicker
+                mouseMove(win.contentItem, x, 20, -1, Qt.LeftButton);
+                compare(fakeSvc.layout.top.items, ["b", "c"]);
+            }
+            go(1424, 20, 1000, 20, Qt.LeftButton);
+            compare(at("top"), "c900 b1420");
+            release(1000, 20);
+        }
+        function test_caught_while_it_glides_it_stays_in_the_hand() {
+            start(both);
+            press(1890, 550, Qt.LeftButton);
+            go(1890, 550, 1300, 800, Qt.LeftButton); wait(300);
+            keyClick(Qt.Key_Escape);
+            release(1300, 800);
+            const r = findChild(win.contentItem, "drawer:c");
+            const x = r.x + r.width / 2, y = r.y + r.height / 2;
+            verify(x < 1800);
+            press(x, y, Qt.LeftButton);
+            mouseMove(win.contentItem, x + 6, y, -1, Qt.LeftButton);
+            verify(Math.abs(r.x + r.width / 2 - x) < 120, "jumped to " + r.x);
+            release(x + 6, y);
+        }
+        function test_the_other_button_does_not_drop_it_data() {
+            return [{ tag: "left first", a: Qt.LeftButton, b: Qt.RightButton }, { tag: "right first", a: Qt.RightButton, b: Qt.LeftButton }];
+        }
+        function test_the_other_button_does_not_drop_it(data) {
+            start(both);
+            press(1890, 550, data.a);
+            go(1890, 550, 1200, 700, data.a);
+            mousePress(win.contentItem, 1200, 700, data.b);
+            verify(win.drag !== null);
+            // letting go of the second one can't be played here: QtTest reports
+            // every button up
+            go(1200, 700, 300, 1000, data.a | data.b);
+            release(300, 1000, data.a);
+            verify(win.drag === null);
+            compare(at("bottom"), "c200");
+        }
+        function test_a_drawer_that_grows_while_dragged() {
+            start(three);
+            press(1890, 850, Qt.LeftButton);
+            go(1890, 850, 1890, 1000, Qt.LeftButton);
+            fakeSvc.sizes = { side: 90, flat: 200 };
+            go(1890, 1000, 1890, 1079, Qt.LeftButton); wait(300);
+            compare(rect("c"), [1864, 990, 56, 90]);
+            compare(at("right").split(" ")[2], "c990");
+            release(1890, 1079);
             fakeSvc.sizes = { side: 100, flat: 200 };
         }
 

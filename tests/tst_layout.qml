@@ -230,7 +230,7 @@ TestCase {
             switch (rnd(6)) {
             case 5: {   // a drag of a few steps across the screen
                 let d = Drag.begin(l, id, rnd(1000), rnd(1000), { x: 0, y: 0, width: 1000, height: 1000 }, 1000, 1000, fit(250), rnd(2) === 0);
-                for (let s = 0; s < 4; s++) d = Drag.move(d, rnd(1000), rnd(1000), rnd(6) === 0);
+                for (let s = 0; s < 4; s++) d = Drag.move(d, rnd(1000), rnd(1000), rnd(6) === 0, fit(250));
                 l = d.layout;
                 break;
             }

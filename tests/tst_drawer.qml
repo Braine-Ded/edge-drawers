@@ -19,6 +19,8 @@ Item {
 
     QtObject {
         id: fakeSvc
+        property var reserved: [0, 0, 0, 0]
+        function reservedOn() { return fakeSvc.reserved; }
         function segmentsOn() { return { todo: top.segment }; }
     }
     QtObject {
@@ -63,7 +65,7 @@ Item {
             waitForRendering(win.contentItem);
             mouseMove(win.contentItem, win.width / 2, win.height / 2);
         }
-        function cleanup() { if (win) win.destroy(); win = null; }
+        function cleanup() { fakeSvc.reserved = [0, 0, 0, 0]; if (win) win.destroy(); win = null; }
 
         // the point `along` the edge, `off` px in from it
         function at(edge, along, off) {
@@ -86,6 +88,35 @@ Item {
             start(data.edge, { stripStyle: data.style });
             compare(fakeCtl.mode, "");
             point(data.edge, data.along, 1);
+            tryCompare(fakeCtl, "mode", "hover", 1000);
+        }
+
+        // Ryoku's frame reserves a thin rim on every edge. A pointer pushed
+        // against the screen edge is on it, so the window reaches over it; a
+        // real bar is left alone.
+        function test_window_reaches_the_screen_edge_over_a_thin_rim_data() {
+            return [
+                { tag: "right", edge: "right", margins: [0, 0, -2, 0] },
+                { tag: "top", edge: "top", margins: [0, -2, 0, 0] },
+                { tag: "bottom", edge: "bottom", margins: [0, 0, 0, -2] },
+                { tag: "left, beside a 52 px bar", edge: "left", margins: [0, 0, 0, 0] },
+            ];
+        }
+        function test_window_reaches_the_screen_edge_over_a_thin_rim(data) {
+            fakeSvc.reserved = [52, 2, 2, 2];
+            start(data.edge, { stripLabel: false, stripThickness: 6 });
+            const m = win.margins;
+            compare([m.left, m.top, m.right, m.bottom], data.margins);
+            point(data.edge, 500, 0);
+            tryCompare(fakeCtl, "mode", "hover", 1000);
+        }
+        // the strip starts past the rim, and all of it still reacts
+        function test_strip_keeps_its_depth_past_the_rim() {
+            fakeSvc.reserved = [2, 2, 2, 2];
+            start("right", { stripLabel: false, stripThickness: 6 });
+            point("right", 500, 9); wait(60);
+            compare(fakeCtl.mode, "");
+            point("right", 500, 7);
             tryCompare(fakeCtl, "mode", "hover", 1000);
         }
 

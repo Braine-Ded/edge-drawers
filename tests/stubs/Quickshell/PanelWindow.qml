@@ -5,6 +5,8 @@ Window {
     id: root
     component Sides: QtObject { property bool top; property bool bottom; property bool left; property bool right }
     property Sides anchors: Sides {}
+    component Margins: QtObject { property int top; property int bottom; property int left; property int right }
+    property Margins margins: Margins {}
     property var screen
     property real implicitWidth: 1
     property real implicitHeight: 1

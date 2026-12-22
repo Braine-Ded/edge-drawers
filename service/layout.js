@@ -178,6 +178,16 @@ function setAnchor(layout, edge, anchor) {
 // drawers stack on the left and right edges, sit side by side on the others
 function vertical(edge) { return edge === "left" || edge === "right"; }
 
+// How much of what is reserved along `edge` a drawer reaches over: a thin rim
+// such as Ryoku's screen frame, so a pointer pushed against the screen edge is
+// on the drawer. Anything thicker is a bar or dock, and is left alone.
+// reserved: px on the left, top, right and bottom, or nothing if unknown.
+var RIM_MAX = 16;
+function rim(reserved, edge) {
+    const px = reserved ? reserved[["left", "top", "right", "bottom"].indexOf(edge)] : 0;
+    return px > 0 && px <= RIM_MAX ? px : 0;
+}
+
 // how far toward the edge's end a shorter thing sits in a longer span
 function anchorShare(anchor) { return anchor === "start" ? 0 : anchor === "center" ? 0.5 : 1; }
 

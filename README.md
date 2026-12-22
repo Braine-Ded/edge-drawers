@@ -70,7 +70,9 @@ graphs of the last 60 seconds.
 - A drawer's strip or hover zone is exactly as long as the drawer.
 - A settings page taller than the drawer grows away from the anchor, over
   its neighbour, only while it is open; nothing else moves.
-- Edges keep out of the space Ryoku's bar and dock reserve.
+- Edges keep out of the space Ryoku's bar and dock reserve. The screen frame's
+  thin rim still counts as the drawer, so pushing the pointer against the very
+  edge opens it (Hyprland only).
 - New drawers that arrive with an update start off.
 
 ## Edge strips and opening

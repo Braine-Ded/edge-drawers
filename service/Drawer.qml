@@ -9,7 +9,8 @@ import "layout.js" as Layout
 // edge is the segment the edge layout gives it (layout.js); it slides in from
 // the edge. Input reaches it only through its hot zone and, while open, its
 // own rectangle (plus the gap to the edge), so the rest of the screen stays
-// clickable. The window keeps out of space Ryoku's bar and dock reserve.
+// clickable. The window keeps out of space Ryoku's bar and dock reserve,
+// but reaches over a thin rim to the edge of the screen (`rim`).
 //
 // The content is the drawer's `body` component. A body is an Item that takes
 // `live` (the drawer is showing), and offers `busy` (don't close on leave),
@@ -39,6 +40,14 @@ PanelWindow {
     readonly property bool vertical: Layout.vertical(win.edge)
 
     anchors { top: win.edge !== "bottom"; bottom: win.edge !== "top"; left: win.edge !== "right"; right: win.edge !== "left" }
+    // reach over the frame's thin rim, to the very edge of the screen
+    readonly property real rim: Layout.rim(win.svc.reservedOn(win.modelData), win.edge)
+    margins {
+        top: win.edge === "top" ? -win.rim : 0
+        bottom: win.edge === "bottom" ? -win.rim : 0
+        left: win.edge === "left" ? -win.rim : 0
+        right: win.edge === "right" ? -win.rim : 0
+    }
     implicitWidth: win.vertical ? win.room : 1
     implicitHeight: win.vertical ? 1 : win.room
     exclusionMode: ExclusionMode.Normal
@@ -65,7 +74,7 @@ PanelWindow {
     onMaxHChanged: Qt.callLater(win.report)
     // the panel's size across the edge, and the window's
     readonly property real depth: win.vertical ? win.cfg.width : win.liveH
-    readonly property real room: (win.vertical ? win.cfg.width : Math.max(win.liveH, win.maxH)) + win.cfg.gap + 24
+    readonly property real room: (win.vertical ? win.cfg.width : Math.max(win.liveH, win.maxH)) + win.cfg.gap + win.rim + 24
     readonly property real length: win.vertical ? win.height : win.width
     readonly property var seg: {
         const s = win.svc.segmentsOn(win.edge, win.length)[win.ctl.drawerId];
@@ -124,7 +133,7 @@ PanelWindow {
     // neither loses the drawer nor triggers it again
     Item {
         id: trigger
-        readonly property var r: win.box(win.zone.pos, win.zone.len, 0, win.strip ? stripView.depth : Math.max(1, win.cfg.hoverThickness))
+        readonly property var r: win.box(win.zone.pos, win.zone.len, 0, win.rim + (win.strip ? stripView.depth : Math.max(1, win.cfg.hoverThickness)))
         x: trigger.r.x; y: trigger.r.y; width: trigger.r.w; height: trigger.r.h
         HoverHandler {
             id: trigHover
@@ -138,6 +147,10 @@ PanelWindow {
         Strip {
             id: stripView
             anchors.fill: parent
+            anchors.topMargin: win.edge === "top" ? win.rim : 0
+            anchors.bottomMargin: win.edge === "bottom" ? win.rim : 0
+            anchors.leftMargin: win.edge === "left" ? win.rim : 0
+            anchors.rightMargin: win.edge === "right" ? win.rim : 0
             visible: win.strip && win.reveal < 0.999
             fade: 1 - win.reveal
             style: win.cfg.stripStyle
@@ -154,7 +167,7 @@ PanelWindow {
     // input area while open: the panel out to the screen edge
     Item {
         id: hold
-        readonly property var r: win.box(win.panelSpan.pos, win.panelSpan.len, 0, win.cfg.gap + win.depth)
+        readonly property var r: win.box(win.panelSpan.pos, win.panelSpan.len, 0, win.rim + win.cfg.gap + win.depth)
         x: hold.r.x; y: hold.r.y
         width: win.shown ? hold.r.w : 0
         height: win.shown ? hold.r.h : 0
@@ -165,7 +178,7 @@ PanelWindow {
         id: panel
         // slides in from off the screen edge
         readonly property real hidden: -win.depth - 4
-        readonly property var r: win.box(win.panelSpan.pos, win.panelSpan.len, panel.hidden + (win.cfg.gap - panel.hidden) * win.reveal, win.depth)
+        readonly property var r: win.box(win.panelSpan.pos, win.panelSpan.len, panel.hidden + (win.rim + win.cfg.gap - panel.hidden) * win.reveal, win.depth)
         x: panel.r.x; y: panel.r.y; width: panel.r.w; height: panel.r.h
         visible: win.reveal > 0.001
         clip: true

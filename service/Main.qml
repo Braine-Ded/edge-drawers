@@ -129,6 +129,22 @@ Item {
         return f;
     }
 
+    // px reserved on each side of a screen (left, top, right, bottom), as last
+    // told by Hyprland; undefined on other compositors. Hyprland is asked again
+    // when a layer (the frame, a bar) comes or goes, or its config reloads.
+    function reservedOn(screen) {
+        const m = Hyprland.monitorFor(screen);
+        return m && m.lastIpcObject ? m.lastIpcObject.reserved : undefined;
+    }
+    Connections {
+        target: Hyprland
+        enabled: svc.isLeader
+        function onRawEvent(event) {
+            if (["openlayer", "closelayer", "configreloaded"].indexOf(event.name) >= 0) reservedTimer.restart();
+        }
+    }
+    Timer { id: reservedTimer; interval: 300; running: svc.isLeader; onTriggered: Hyprland.refreshMonitors() }
+
     // ── the Arrange view ──
     // shown on one screen; leaving it saves
     property string arrangeScreen: Leader.state.arrangeScreen || ""

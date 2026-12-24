@@ -1,5 +1,6 @@
 import QtQuick
 import Ryoku.PluginKit.Singletons
+import "look.js" as Look
 
 // The calendar strip's face (Strip.qml): the date and the time, on one line
 // along the top or bottom, stacked upright on a side edge.
@@ -8,6 +9,7 @@ Item {
 
     required property date now
     required property string timeFormat
+    property string style: "tab"
     property color ink: Theme.accent
     property bool outlined: false
     property bool vertical: false
@@ -19,7 +21,8 @@ Item {
         color: root.ink
         style: root.outlined ? Text.Outline : Text.Normal
         styleColor: Qt.rgba(Theme.cardTop.r, Theme.cardTop.g, Theme.cardTop.b, 0.6)
-        font.family: Theme.font
+        font.family: Look.font(root.style, Theme.font)
+        font.capitalization: Look.of(root.style).caps ? Font.AllUppercase : Font.MixedCase
         font.pixelSize: 13
         font.weight: Font.Bold
         // digits as wide as each other, so the strip keeps still

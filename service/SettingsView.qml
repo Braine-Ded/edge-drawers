@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import Ryoku.PluginKit.Singletons
+import "look.js" as Look
 
 // A drawer's settings page. Every control goes through the drawer's DrawerCtl,
 // which writes plugins.json with ryoku-plugins-place. Where the drawer sits is
@@ -24,19 +25,18 @@ FocusScope {
     property var own: []
     readonly property var cfg: root.ctl.cfg
     readonly property real fs: root.cfg.fontSize
+    readonly property bool round: Look.of(root.cfg.stripStyle).radius > 0
 
     readonly property var common: [
         { heading: "All drawers" },
         { type: "action", label: "Arrange drawers…", run: () => root.ctl.arrange() },
-        { type: "action", label: "Strip style, opening and closing…", run: () => root.ctl.openHub() },
+        { type: "action", label: "Style, opening and closing…", run: () => root.ctl.openHub() },
 
         { heading: "Look" },
         { type: "step", key: "gap", label: "Gap from screen edge", from: 0, to: 48, step: 2, suffix: " px" },
         { type: "step", key: "width", label: "Width", from: 260, to: 720, step: 20, suffix: " px" },
-        { type: "step", key: "radius", label: "Corner roundness", from: 0, to: 40, step: 2, suffix: " px" },
         { type: "step", key: "opacity", label: "Opacity", from: 40, to: 100, step: 5, suffix: "%" },
         { type: "step", key: "fontSize", label: "Text size", from: 10, to: 20, step: 1, suffix: " px" },
-        { type: "toggle", key: "accentBorder", label: "Accent border" },
 
         { heading: root.cfg.strip ? "Edge strip" : "Hover zone" },
         { type: "toggle", key: "stripMatch", label: "Strip as long as the drawer", hidden: !root.cfg.strip },
@@ -81,33 +81,17 @@ FocusScope {
         else return;
         event.accepted = true;
     }
-    component Mark: Rectangle {
-        anchors.fill: parent
-        radius: 6
-        color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.12)
-        border.width: 1
-        border.color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.5)
-    }
+    component Mark: RowPlate { cfg: root.cfg; selected: true }
 
     // ── controls ──
     // each takes its `row`; those that change a setting show its `value`
-    component Heading: Text {
+    component Heading: SectionLabel {
         required property var row
+        cfg: root.cfg
         text: row.heading
         topPadding: 10
-        color: Theme.accent
-        font.family: Theme.font
-        font.pixelSize: root.fs - 2
-        font.weight: Font.DemiBold
-        font.capitalization: Font.AllUppercase
-        font.letterSpacing: 1
     }
-    component RowLabel: Text {
-        color: Theme.bright
-        font.family: Theme.font
-        font.pixelSize: root.fs
-        elide: Text.ElideRight
-    }
+    component RowLabel: PlainLabel { cfg: root.cfg }
     component Stepper: Item {
         id: st
         required property var row
@@ -127,22 +111,21 @@ FocusScope {
             spacing: 4
             Repeater {
                 model: ["remove", "", "add"]
-                delegate: Rectangle {
+                delegate: Item {
                     id: cell
                     required property string modelData
                     required property int index
                     width: cell.index === 1 ? root.fs * 5 : root.fs * 2
                     height: root.fs * 1.9
-                    radius: Math.min(root.cfg.radius, height / 2)
-                    color: cell.index === 1 ? "transparent" : (cma.containsMouse ? Theme.sheen : Theme.tileBg)
-                    border.width: cell.index === 1 ? 0 : 1
-                    border.color: Theme.hair
+                    Plate { visible: cell.index !== 1; anchors.fill: parent; style: root.cfg.stripStyle; part: "chip"; hovered: cma.containsMouse }
+                    RowLabel { visible: cell.index === 1; anchors.centerIn: parent; text: st.value + (st.row.suffix || "") }
                     Text {
+                        visible: cell.index !== 1
                         anchors.centerIn: parent
-                        text: cell.index === 1 ? (st.value + (st.row.suffix || "")) : cell.modelData
-                        color: cell.index === 1 ? Theme.bright : Theme.dim
-                        font.family: cell.index === 1 ? Theme.font : "Material Symbols Rounded"
-                        font.pixelSize: cell.index === 1 ? root.fs : root.fs + 3
+                        text: cell.modelData
+                        color: Theme.dim
+                        font.family: "Material Symbols Rounded"
+                        font.pixelSize: root.fs + 3
                     }
                     MouseArea {
                         id: cma
@@ -179,23 +162,19 @@ FocusScope {
             spacing: 4
             Repeater {
                 model: ch.options
-                delegate: Rectangle {
+                delegate: Item {
                     id: chip
                     required property var modelData
                     readonly property bool sel: ch.value === chip.modelData[0]
                     width: chipText.implicitWidth + root.fs * 1.4
                     height: root.fs * 1.9
-                    radius: Math.min(root.cfg.radius, height / 2)
-                    color: chip.sel ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.22) : (chma.containsMouse ? Theme.sheen : Theme.tileBg)
-                    border.width: 1
-                    border.color: chip.sel ? Theme.accent : Theme.hair
-                    Text {
+                    Plate { anchors.fill: parent; style: root.cfg.stripStyle; part: "chip"; chosen: chip.sel; hovered: chma.containsMouse }
+                    RowLabel {
                         id: chipText
                         anchors.centerIn: parent
+                        fs: root.fs - 1
                         text: chip.modelData[1]
                         color: chip.sel ? Theme.bright : Theme.dim
-                        font.family: Theme.font
-                        font.pixelSize: root.fs - 1
                     }
                     MouseArea {
                         id: chma
@@ -241,14 +220,14 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter
             width: root.fs * 3.2
             height: root.fs * 1.7
-            radius: height / 2
+            radius: root.round ? height / 2 : 0
             color: tg.value ? Theme.accent : Theme.tileBg
             border.width: 1
             border.color: tg.value ? Theme.accent : Theme.hair
             Rectangle {
                 width: parent.height - 6
                 height: width
-                radius: width / 2
+                radius: root.round ? width / 2 : 0
                 y: 3
                 x: tg.value ? parent.width - width - 3 : 3
                 color: tg.value ? Theme.cardTop : Theme.dim
@@ -300,7 +279,7 @@ FocusScope {
             visible: en.problem !== ""
             text: en.problem
             color: Theme.accent
-            font.pixelSize: root.fs - 2
+            fs: root.fs - 2
         }
     }
     function valueOf(row) { return root.cfg[row.key]; }
@@ -309,12 +288,11 @@ FocusScope {
         id: head
         ctl: root.ctl
         title: "Settings"
-        Text {
+        RowLabel {
             objectName: "reset"
+            fs: root.fs - 1
             text: "Reset"
             color: resetMa.containsMouse ? Theme.accent : Theme.dim
-            font.family: Theme.font
-            font.pixelSize: root.fs - 1
             MouseArea { id: resetMa; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.ctl.resetSettings() }
         }
     }
@@ -366,7 +344,7 @@ FocusScope {
                         text: slot.row.note || ""
                         wrapMode: Text.Wrap
                         color: Theme.faint
-                        font.pixelSize: root.fs - 2
+                        fs: root.fs - 2
                     }
                 }
             }

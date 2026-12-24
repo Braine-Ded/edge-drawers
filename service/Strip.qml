@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Shapes
 import Ryoku.PluginKit.Singletons
 import "layout.js" as Layout
+import "look.js" as Look
 
 // The visible handle of a drawer on its edge, in one of the styles below. It
 // fills the item it is put in, which should be `depth` deep: everything a
@@ -14,7 +15,7 @@ import "layout.js" as Layout
 //   bracket  two corner marks and the name
 //
 // A drawer can give a live `face` in place of its name, such as the time, which
-// shows in every style. It is an Item with `ink` (its colour), `outlined`
+// shows in every style. It is an Item with `style`, `ink` (its colour), `outlined`
 // (nothing solid is behind it) and `vertical`, all set here.
 Item {
     id: strip
@@ -24,7 +25,6 @@ Item {
     required property string label
     required property bool showLabel
     required property real thickness
-    required property real radius
     required property bool hovered
     required property real restOpacity   // 0..1
     property real fade: 1                // 0 once the drawer is out
@@ -35,11 +35,11 @@ Item {
     // filled in, how bright
     // it is at rest, and how far it reaches past its body
     readonly property var styles: ({
-        tab: { view: tab, names: true, solid: true, rest: 1, past: 0 },
-        cyber: { view: cyber, names: true, solid: true, rest: 1, past: strip.circuitGap + 1 },
+        tab: { view: tab, names: true, rest: 1, past: 0 },
+        cyber: { view: cyber, names: true, rest: 1, past: strip.circuitGap + 1 },
         // barely there until hovered
-        line: { view: line, names: false, solid: false, rest: strip.live ? 1 : 0.5, past: 0 },
-        bracket: { view: bracket, names: true, solid: false, rest: 1, past: 0 }
+        line: { view: line, names: false, rest: strip.live ? 1 : 0.5, past: 0 },
+        bracket: { view: bracket, names: true, rest: 1, past: 0 }
     })
     readonly property var look: strip.styles[strip.style] || strip.styles.tab
     readonly property bool live: strip.face !== null
@@ -83,7 +83,7 @@ Item {
         rotation: strip.vertical ? -90 : 0
         text: strip.label
         color: Theme.cardTop
-        font.family: Theme.font
+        font.family: Look.font(strip.style, Theme.font)
         font.pixelSize: 11
         font.weight: Font.Bold
         font.letterSpacing: 1
@@ -112,9 +112,10 @@ Item {
             sourceComponent: strip.face
             onLoaded: {
                 const f = faceItem.item;
+                f.style = Qt.binding(() => strip.style);
                 f.vertical = Qt.binding(() => strip.vertical);
-                f.outlined = Qt.binding(() => !strip.look.solid);
-                f.ink = Qt.binding(() => strip.look.solid ? Theme.cardTop : Theme.accent);
+                f.outlined = Qt.binding(() => !Look.of(strip.style).solid);
+                f.ink = Qt.binding(() => Look.of(strip.style).solid ? Theme.cardTop : Theme.accent);
             }
         }
     }
@@ -123,7 +124,7 @@ Item {
         id: tab
         Rectangle {
             // rounded on the side facing into the screen
-            readonly property real r: Math.min(strip.radius, strip.body)
+            readonly property real r: Math.min(Look.of(strip.style).radius, strip.body)
             topLeftRadius: strip.edge === "right" || strip.edge === "bottom" ? r : 0
             topRightRadius: strip.edge === "left" || strip.edge === "bottom" ? r : 0
             bottomLeftRadius: strip.edge === "right" || strip.edge === "top" ? r : 0

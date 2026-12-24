@@ -9,7 +9,7 @@ Item {
     width: 100; height: 100
 
     readonly property var settings: ({
-        width: 300, gap: 8, radius: 16, opacity: 96, accentBorder: false,
+        width: 300, gap: 8, opacity: 96,
         hoverThickness: 6, hoverLength: "drawer", openDelay: 0, closeOnLeave: true, closeDelay: 0, pinOnClick: true,
         strip: true, stripStyle: "tab", stripClick: false, stripLabel: true, stripThickness: 6,
         stripMatch: true, stripLength: 120, stripOpacity: 70
@@ -60,6 +60,7 @@ Item {
         id: clock
         Item {
             id: face
+            property string style
             property color ink
             property bool outlined
             property bool vertical

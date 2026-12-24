@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import Ryoku.PluginKit.Singletons
 import "notes.js" as Notes
+import "look.js" as Look
 
 // Writing in one note. Each open note has an editor, so each keeps its own undo.
 // `key` gets what the editor and vim have no use for.
@@ -69,7 +70,7 @@ Flickable {
         color: Theme.bright
         selectionColor: Theme.accent
         selectedTextColor: Theme.cardTop
-        font.family: Theme.font
+        font.family: Look.font(editor.cfg.stripStyle, Theme.font)
         font.pixelSize: editor.fs
 
         // Text with no breaks in it is wrapped anywhere, as the usual way of
@@ -113,7 +114,7 @@ Flickable {
         }
         PlainLabel {
             visible: edit.length === 0
-            fs: editor.fs
+            cfg: editor.cfg
             text: "Write a note. Ctrl+S saves it"
             color: Theme.faint
         }

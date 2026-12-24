@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import Ryoku.PluginKit.Singletons
 import "notes.js" as Notes
+import "look.js" as Look
 
 // The notes drawer's page: tabs, and below them the note, the list of all
 // notes, or the box that asks for a path (NotePath.qml). NoteStore holds the
@@ -137,6 +138,7 @@ FocusScope {
                 anchors.right: end.left
                 anchors.rightMargin: 2
                 anchors.verticalCenter: parent.verticalCenter
+                cfg: root.cfg
                 fs: root.fs - 1
                 text: tab.note ? root.store.titleOf(tab.note) : ""
                 color: tab.here ? Theme.bright : Theme.dim
@@ -163,7 +165,7 @@ FocusScope {
                     visible: !tabHover.hovered && tab.note !== null && tab.note.unsaved
                     width: 6
                     height: 6
-                    radius: 3
+                    radius: Math.min(3, Look.of(root.cfg.stripStyle).inner)
                     color: Theme.accent
                 }
                 IconButton { anchors.centerIn: parent; visible: tabHover.hovered; fs: root.fs - 4; text: "close"; onClicked: root.store.closeTab(tab.uid) }
@@ -222,7 +224,7 @@ FocusScope {
                 text: reader.visible && root.note ? Notes.readable(root.note.text) : ""
                 color: Theme.bright
                 linkColor: Theme.accent
-                font.family: Theme.font
+                font.family: Look.font(root.cfg.stripStyle, Theme.font)
                 font.pixelSize: root.fs
                 onLinkActivated: link => { if (/^(https?|mailto):/i.test(link)) Qt.openUrlExternally(link); }
                 HoverHandler { cursorShape: rendered.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
@@ -251,7 +253,7 @@ FocusScope {
             PlainLabel {
                 anchors.centerIn: parent
                 visible: root.store.entries.length === 0
-                fs: root.fs
+                cfg: root.cfg
                 text: "No notes yet"
                 color: Theme.faint
             }
@@ -270,7 +272,7 @@ FocusScope {
                     anchors.right: where.left
                     anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
-                    fs: root.fs
+                    cfg: root.cfg
                     text: row.modelData.title
                 }
                 PlainLabel {
@@ -280,6 +282,7 @@ FocusScope {
                     anchors.verticalCenter: parent.verticalCenter
                     width: Math.min(implicitWidth, row.width * 0.5)
                     elide: Text.ElideLeft
+                    cfg: root.cfg
                     fs: root.fs - 2
                     text: row.modelData.uid ? "unsaved"
                         : Notes.dirOf(row.modelData.path) !== root.store.folder ? root.store.short(Notes.dirOf(row.modelData.path))
@@ -326,7 +329,7 @@ FocusScope {
             target: root.store
             function onMessageChanged() { if (root.store.message) fade.restart(); }
         }
-        component Hint: PlainLabel { anchors.verticalCenter: parent.verticalCenter; fs: root.fs - 2; color: Theme.faint }
+        component Hint: PlainLabel { anchors.verticalCenter: parent.verticalCenter; cfg: root.cfg; fs: root.fs - 2; color: Theme.faint }
         component Press: Hint {
             id: press
             property bool on: false

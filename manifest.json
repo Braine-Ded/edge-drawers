@@ -38,7 +38,9 @@
     "service/Notice.qml",
     "service/PageHeader.qml",
     "service/PlainLabel.qml",
+    "service/Plate.qml",
     "service/RowPlate.qml",
+    "service/SectionLabel.qml",
     "service/SettingsView.qml",
     "service/Strip.qml",
     "service/SystemBody.qml",
@@ -52,6 +54,7 @@
     "service/layout.js",
     "service/leader.js",
     "service/list.js",
+    "service/look.js",
     "service/notes.js",
     "service/settings.js",
     "service/sysinfo.js",
@@ -96,17 +99,10 @@
   "metadata": {
     "settings": [
       {
-        "key": "strip",
-        "type": "toggle",
-        "label": "Show a strip where each drawer is",
-        "group": "Edge strips",
-        "default": true
-      },
-      {
         "key": "stripStyle",
         "type": "choice",
         "label": "Style",
-        "group": "Edge strips",
+        "group": "Look",
         "default": "tab",
         "options": [
           {
@@ -126,6 +122,13 @@
             "label": "Bracket"
           }
         ]
+      },
+      {
+        "key": "strip",
+        "type": "toggle",
+        "label": "Show a strip where each drawer is",
+        "group": "Edge strips",
+        "default": true
       },
       {
         "key": "stripLabel",

@@ -191,7 +191,6 @@ PanelWindow {
             showLabel: win.cfg.stripLabel
             face: win.ctl.face
             thickness: win.cfg.stripThickness
-            radius: win.cfg.radius
             hovered: trigHover.hovered
             restOpacity: win.cfg.stripOpacity / 100
         }
@@ -207,19 +206,15 @@ PanelWindow {
         HoverHandler { id: holdHover }
     }
 
-    Rectangle {
+    Item {
         id: panel
         // slides in from off the screen edge
         readonly property real hidden: -win.depth - 4
         readonly property var r: win.box(win.panelSpan.pos, win.panelSpan.len, panel.hidden + (win.rim + win.cfg.gap - panel.hidden) * win.reveal, win.depth)
         x: panel.r.x; y: panel.r.y; width: panel.r.w; height: panel.r.h
         visible: win.reveal > 0.001
-        clip: true
-        radius: win.cfg.radius
-        color: Qt.rgba(Theme.cardTop.r, Theme.cardTop.g, Theme.cardTop.b, win.cfg.opacity / 100)
-        border.width: 1
-        border.color: win.cfg.accentBorder ? Theme.accent : Theme.hair
 
+        Plate { anchors.fill: parent; style: win.cfg.stripStyle; part: "panel"; cover: win.cfg.opacity / 100 }
         HoverHandler { id: panelHover }
         FocusScope {
             anchors.fill: parent

@@ -1,10 +1,11 @@
 import QtQuick
 import QtQuick.Controls
 import Ryoku.PluginKit.Singletons
+import "look.js" as Look
 
 // A line to type in. `key` comes before the field acts on a key, and keeps it
 // when the event is accepted.
-Rectangle {
+Item {
     id: field
 
     required property var cfg
@@ -21,10 +22,7 @@ Rectangle {
 
     readonly property real fs: field.cfg.fontSize
     height: field.fs * 2.7
-    radius: Math.min(field.cfg.radius, height / 2)
-    color: Theme.tileBg
-    border.width: 1
-    border.color: input.activeFocus ? Theme.accent : Theme.hair
+    Plate { anchors.fill: parent; style: field.cfg.stripStyle; part: "field"; chosen: input.activeFocus }
     Text {
         id: symbol
         anchors.left: parent.left
@@ -48,7 +46,7 @@ Rectangle {
         placeholderTextColor: Theme.faint
         color: Theme.bright
         selectionColor: Theme.accent
-        font.family: Theme.font
+        font.family: Look.font(field.cfg.stripStyle, Theme.font)
         font.pixelSize: field.fs
         onAccepted: field.accepted()
         onTextEdited: field.edited()

@@ -12,7 +12,8 @@ FocusScope {
 
     required property var ctl
     property var own: []
-    readonly property real fs: root.ctl.cfg.fontSize
+    readonly property var cfg: root.ctl.cfg
+    readonly property real fs: root.cfg.fontSize
 
     readonly property var sections: root.own.concat([
         ["Drawer", [
@@ -62,16 +63,11 @@ FocusScope {
                     required property var modelData
                     width: body.width
                     spacing: 2
-                    Text {
+                    SectionLabel {
+                        cfg: root.cfg
                         topPadding: 10
                         bottomPadding: 2
                         text: sec.modelData[0]
-                        color: Theme.accent
-                        font.family: Theme.font
-                        font.pixelSize: root.fs - 2
-                        font.weight: Font.DemiBold
-                        font.capitalization: Font.AllUppercase
-                        font.letterSpacing: 1
                     }
                     Repeater {
                         model: sec.modelData[1]
@@ -80,26 +76,26 @@ FocusScope {
                             required property var modelData
                             width: sec.width
                             height: Math.max(keyText.implicitHeight, what.implicitHeight) + 6
-                            Text {
+                            PlainLabel {
                                 id: keyText
+                                cfg: root.cfg
                                 width: parent.width * 0.42
                                 text: row.modelData[0]
                                 wrapMode: Text.Wrap
                                 color: Theme.bright
-                                font.family: Theme.font
-                                font.pixelSize: root.fs - 1
-                                font.weight: Font.DemiBold
+                                fs: root.fs - 1
+                                strong: true
                             }
-                            Text {
+                            PlainLabel {
                                 id: what
+                                cfg: root.cfg
                                 anchors.left: keyText.right
                                 anchors.leftMargin: 8
                                 anchors.right: parent.right
                                 text: row.modelData[1]
                                 wrapMode: Text.Wrap
                                 color: Theme.dim
-                                font.family: Theme.font
-                                font.pixelSize: root.fs - 1
+                                fs: root.fs - 1
                             }
                         }
                     }

@@ -4,6 +4,7 @@ import QtQuick.Controls
 import Ryoku.PluginKit.Singletons
 import "calendar.js" as Cal
 import "list.js" as List
+import "look.js" as Look
 
 // The calendar drawer's page: a month, the chosen day's events, and a field that
 // adds one. The field keeps the keyboard: while it is empty the arrows choose a
@@ -17,6 +18,8 @@ Item {
     property bool live: false
 
     readonly property var cfg: root.ctl.cfg
+    readonly property var look: Look.of(root.cfg.stripStyle)
+    readonly property color inkOnToday: root.look.solid ? Theme.cardTop : Theme.accent
     readonly property real fs: root.cfg.fontSize
     readonly property real rowH: Math.round(root.fs * 2.5)
     readonly property real cellH: Math.round(root.fs * 2.3)
@@ -96,9 +99,10 @@ Item {
             PlainLabel {
                 objectName: "month"
                 anchors.verticalCenter: parent.verticalCenter
-                fs: root.fs
+                cfg: root.cfg
                 text: Qt.formatDate(root.date, "MMMM yyyy")
-                font.weight: Font.DemiBold
+                strong: true
+                heading: true
             }
             Row {
                 anchors.right: parent.right
@@ -120,6 +124,7 @@ Item {
                         width: column.width / 7
                         height: root.fs * 1.7
                         horizontalAlignment: Text.AlignHCenter
+                        cfg: root.cfg
                         fs: root.fs - 2
                         text: Qt.locale().dayName((root.firstDay + index) % 7, Locale.ShortFormat).slice(0, 2)
                         color: Theme.faint
@@ -149,22 +154,23 @@ Item {
                         objectName: "day-" + cell.d.key
                         width: column.width / 7
                         height: root.cellH
-                        Rectangle {
+                        Plate {
                             anchors.centerIn: parent
                             width: Math.min(cell.width - 4, root.cellH + 6)
                             height: root.cellH - 2
-                            radius: Math.min(root.cfg.radius, 10)
-                            color: cell.isToday ? Theme.accent : cell.chosen || area.containsMouse ? Theme.sheen : "transparent"
-                            border.width: !cell.chosen ? 0 : cell.isToday ? 2 : 1
-                            border.color: cell.isToday ? Theme.bright : Theme.accent
+                            style: root.cfg.stripStyle
+                            part: "day"
+                            filled: cell.isToday
+                            chosen: cell.chosen
+                            hovered: area.containsMouse
                         }
                         PlainLabel {
                             anchors.centerIn: parent
                             anchors.verticalCenterOffset: -1
-                            fs: root.fs
+                            cfg: root.cfg
                             text: cell.d.day
-                            color: cell.isToday ? Theme.cardTop : cell.d.inMonth ? Theme.bright : Theme.faint
-                            font.weight: cell.isToday ? Font.Bold : Font.Normal
+                            color: cell.isToday ? root.inkOnToday : cell.d.inMonth ? Theme.bright : Theme.faint
+                            strong: cell.isToday
                         }
                         Rectangle {
                             anchors.horizontalCenter: parent.horizontalCenter
@@ -172,9 +178,9 @@ Item {
                             anchors.bottomMargin: 4
                             width: 4
                             height: 4
-                            radius: 2
+                            radius: Math.min(2, root.look.inner)
                             visible: (void root.events.events, root.events.hasEvents(cell.d.key))
-                            color: cell.isToday ? Theme.cardTop : Theme.accent
+                            color: cell.isToday ? root.inkOnToday : Theme.accent
                         }
                         MouseArea {
                             id: area
@@ -191,6 +197,7 @@ Item {
         Rectangle { width: parent.width; height: 1; color: Theme.hair }
         PlainLabel {
             width: parent.width
+            cfg: root.cfg
             fs: root.fs - 1
             text: (root.day === root.today ? "Today, " : "") + Qt.formatDate(root.date, "dddd d MMMM")
             color: Theme.dim
@@ -207,7 +214,7 @@ Item {
             PlainLabel {
                 anchors.centerIn: parent
                 visible: root.agenda.length === 0
-                fs: root.fs
+                cfg: root.cfg
                 text: "Nothing planned"
                 color: Theme.faint
             }
@@ -223,7 +230,8 @@ Item {
                     anchors.left: parent.left
                     anchors.leftMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
-                    width: root.fs * 3.6
+                    width: root.fs * (root.look.mono ? 4.4 : 3.6)
+                    cfg: root.cfg
                     fs: root.fs - 1
                     text: row.modelData.time || "all day"
                     color: Theme.accent
@@ -235,7 +243,7 @@ Item {
                     anchors.right: until.left
                     anchors.rightMargin: 6
                     anchors.verticalCenter: parent.verticalCenter
-                    fs: root.fs
+                    cfg: root.cfg
                     text: row.modelData.text
                 }
                 PlainLabel {
@@ -243,6 +251,7 @@ Item {
                     anchors.right: del.left
                     anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
+                    cfg: root.cfg
                     fs: root.fs - 2
                     text: row.modelData.endTime ? "until " + row.modelData.endTime : ""
                     color: Theme.faint
@@ -273,6 +282,7 @@ Item {
             width: parent.width
             height: root.fs * 1.6
             verticalAlignment: Text.AlignVCenter
+            cfg: root.cfg
             fs: root.fs - 2
             text: root.undoHint ? "Ctrl+Z to undo"
                 : root.selectedIndex >= 0 ? "Ctrl+D to delete"

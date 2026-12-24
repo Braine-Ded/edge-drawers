@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import Ryoku.PluginKit.Singletons
 import "list.js" as List
+import "look.js" as Look
 
 // The task list: header (settings, pin, close), the add field, the tasks and a
 // footer. The field keeps the keyboard: Enter adds what is typed, or ticks the
@@ -110,12 +111,12 @@ Item {
             id: header
             ctl: root.ctl
             title: "Todo"
-            Text {
+            PlainLabel {
+                cfg: root.cfg
                 anchors.verticalCenter: parent.verticalCenter
                 text: (root.todos ? root.todos.openCount : 0) + " open"
                 color: Theme.dim
-                font.family: Theme.font
-                font.pixelSize: root.fs - 1
+                fs: root.fs - 1
             }
         }
 
@@ -148,13 +149,12 @@ Item {
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar { policy: listView.contentHeight > listView.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
 
-            Text {
+            PlainLabel {
+                cfg: root.cfg
                 anchors.centerIn: parent
                 visible: root.ordered.length === 0
                 text: (root.todos ? root.todos.items : []).length === 0 ? "Nothing to do" : "All done"
                 color: Theme.faint
-                font.family: Theme.font
-                font.pixelSize: root.fs
             }
 
             delegate: Item {
@@ -194,20 +194,21 @@ Item {
                     }
                 }
 
-                Text {
+                PlainLabel {
                     id: when
+                    cfg: root.cfg
                     anchors.right: del.left
                     anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.cfg.showDates && !row.editing && text.length > 0
                     text: root.cfg.showDates ? (void root.tick, root.fmtDate(row.modelData.created)) : ""
                     color: Theme.faint
-                    font.family: Theme.font
-                    font.pixelSize: root.fs - 2
+                    fs: root.fs - 2
                 }
 
-                Text {
+                PlainLabel {
                     id: label
+                    cfg: root.cfg
                     visible: !row.editing
                     anchors.left: check.right
                     anchors.leftMargin: 8
@@ -215,11 +216,8 @@ Item {
                     anchors.rightMargin: 6
                     anchors.verticalCenter: parent.verticalCenter
                     text: row.modelData.text
-                    elide: Text.ElideRight
                     color: row.modelData.done ? Theme.faint : Theme.bright
                     font.strikeout: row.modelData.done
-                    font.family: Theme.font
-                    font.pixelSize: root.fs
                     MouseArea {
                         anchors.fill: parent
                         onDoubleClicked: row.startEdit()
@@ -238,7 +236,7 @@ Item {
                     padding: 0
                     color: Theme.bright
                     selectionColor: Theme.accent
-                    font.family: Theme.font
+                    font.family: Look.font(root.cfg.stripStyle, Theme.font)
                     font.pixelSize: root.fs
                     onAccepted: {
                         // renaming rebuilds the rows, this one included: do it last
@@ -281,28 +279,27 @@ Item {
             height: root.fs * 1.6
             property bool armed: false
             Timer { id: disarm; interval: 2500; onTriggered: footer.armed = false }
-            Text {
+            PlainLabel {
+                cfg: root.cfg
                 anchors.left: parent.left
                 anchors.right: clearLabel.visible ? clearLabel.left : parent.right
                 anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
-                elide: Text.ElideRight
                 text: root.undoHint ? "Ctrl+Z to undo"
                     : root.selectedIndex >= 0 ? "Enter tick, Ctrl+E edit, Ctrl+D delete"
                     : "Up and Down to select, F1 for keys"
                 color: Theme.faint
-                font.family: Theme.font
-                font.pixelSize: root.fs - 2
+                fs: root.fs - 2
             }
-            Text {
+            PlainLabel {
                 id: clearLabel
+                cfg: root.cfg
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 visible: (root.todos ? root.todos.doneCount : 0) > 0
                 text: footer.armed ? "Again to clear" : "Clear done (" + (root.todos ? root.todos.doneCount : 0) + ")"
                 color: clearMa.containsMouse || footer.armed ? Theme.accent : Theme.dim
-                font.family: Theme.font
-                font.pixelSize: root.fs - 2
+                fs: root.fs - 2
                 MouseArea {
                     id: clearMa
                     anchors.fill: parent

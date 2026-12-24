@@ -61,7 +61,7 @@ Item {
     // ── settings ──
     // what every drawer has of its own
     readonly property var look: ({
-        gap: 8, width: 360, radius: 16, opacity: 96, fontSize: 13, accentBorder: false,
+        gap: 8, width: 360, opacity: 96, fontSize: 13,
         hoverThickness: 6, hoverLength: "drawer", stripMatch: true, stripLength: 120
     })
     readonly property var defaults: ({

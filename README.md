@@ -116,22 +116,22 @@ Notes in tabs, each a `.md` or `.txt` file of its own.
   strip that reveals it. Keep them on different edges.
 - New drawers that arrive with an update start off.
 
-## Edge strips and opening
+## Style, edge strips and opening
 
 These are in Ryoku Hub > Add-ons > Edge drawers and apply to every drawer.
+
+- One style for the drawers and their strips. The colours are always Ryoku's.
+
+  | Style | Drawer | Strip |
+  | --- | --- | --- |
+  | Tab | rounded | solid and rounded, with the drawer's name |
+  | Cyber | two corners cut off, a thin circuit line alongside, code font | hard diagonal ends, slashes, a circuit line |
+  | Line | a thin box, underlines, light text | a faint line just off the edge that brightens on hover; no name, but the date shows |
+  | Bracket | corner marks and no border, code font | only two corner marks and the name |
 
 - An edge strip is a visible handle that marks where a drawer is. While strips
   are on, they are the only trigger, and they can open on click instead of
   hover. Turned off, a drawer has an invisible hover zone instead.
-- Styles:
-
-  | Style | Look |
-  | --- | --- |
-  | Tab | solid and rounded, with the drawer's name |
-  | Cyber | hard diagonal ends, slashes, a thin circuit line alongside |
-  | Line | a faint line just off the edge that brightens on hover; no name, but the date shows |
-  | Bracket | only two corner marks and the name |
-
 - Also there: names on or off, thickness, opacity until hovered, the open and
   close delays, and whether a click inside keeps a drawer open until a click
   elsewhere.

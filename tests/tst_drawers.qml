@@ -10,7 +10,7 @@ Item {
     width: 420; height: 900
     Component { id: service; Main {} }
     Component { id: api; QtObject { property var pluginSettings: ({}) } }
-    Component { id: strips; Strip { showLabel: true; thickness: 12; radius: 16; hovered: false; restOpacity: 1; width: 200; height: 200 } }
+    Component { id: strips; Strip { showLabel: true; thickness: 12; hovered: false; restOpacity: 1; width: 200; height: 200 } }
     Loader { id: slot; focus: true; width: 332; height: item ? item.implicitHeight : 0; onLoaded: item.live = true }
 
     TestCase {
@@ -93,6 +93,19 @@ Item {
             compare(field.item.problem, "A folder starts with / or ~/");
             keyClick(Qt.Key_Home); keyClick("/"); keyClick(Qt.Key_Return); compare(d.cfg.folder, "/notes");
             keyClick(Qt.Key_Return); keyClick("x"); keyClick(Qt.Key_Escape); compare(d.cfg.folder, "/notes"); compare(d.page, "settings");
+        }
+        // a style says how things look, never where they are
+        function test_a_style_moves_nothing_data() {
+            const out = [];
+            for (const row of each_data()) for (const style of ["cyber", "line", "bracket"]) out.push({ tag: row.tag + " " + style, id: row.tag, style: style });
+            return out;
+        }
+        function test_a_style_moves_nothing(row) {
+            const d = show(row.id), rest = slot.item.restHeight, layout = svc.pluginApi.pluginSettings.layout;
+            svc.pluginApi.pluginSettings = { stripStyle: row.style, layout: layout }; wait(20);
+            compare(d.cfg.stripStyle, row.style);
+            fuzzyCompare(slot.item.restHeight, rest, 3);
+            for (const page of ["settings", "help"]) { d.page = page; wait(20); }
         }
         // the layout goes by the height at rest, so settings may not change it
         function test_settings_and_help_move_no_other_drawer_data() { return each_data(); }

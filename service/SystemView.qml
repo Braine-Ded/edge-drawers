@@ -4,6 +4,7 @@ import Quickshell.Io
 import Ryoku.PluginKit.Singletons
 import "sysinfo.js" as Sys
 import "leader.js" as Leader
+import "look.js" as Look
 
 // The system drawer's page: the machine at a glance, in compact rows.
 // It reads only while showing (`live`), once a second, through
@@ -119,16 +120,14 @@ FocusScope {
     implicitHeight: root.restHeight
 
     // ── pieces ──
-    component Label: Text {
+    component Label: PlainLabel {
+        cfg: root.cfg
+        fs: root.fs - 1
         color: Theme.dim
-        font.family: Theme.font
-        font.pixelSize: root.fs - 1
-        elide: Text.ElideRight
     }
-    component Value: Text {
-        color: Theme.bright
-        font.family: Theme.font
-        font.pixelSize: root.fs - 1
+    component Value: PlainLabel {
+        cfg: root.cfg
+        fs: root.fs - 1
         font.features: { "tnum": 1 }
         horizontalAlignment: Text.AlignRight
     }
@@ -173,12 +172,12 @@ FocusScope {
         property real part: 0
         width: 72
         height: 4
-        radius: 2
+        radius: Math.min(2, Look.of(root.cfg.stripStyle).inner)
         color: Theme.tileBg
         Rectangle {
             width: parent.width * Math.max(0, Math.min(1, parent.part))
             height: parent.height
-            radius: 2
+            radius: Math.min(2, Look.of(root.cfg.stripStyle).inner)
             color: parent.part > 0.9 ? Theme.bright : Theme.accent
         }
     }
@@ -254,7 +253,7 @@ FocusScope {
             visible: root.cfg.showTop
             width: parent.width
             height: root.rowH
-            Label { anchors.bottom: parent.bottom; anchors.bottomMargin: 2; text: "TOP PROCESSES"; color: Theme.accent; font.pixelSize: root.fs - 3; font.letterSpacing: 1; font.weight: Font.DemiBold }
+            SectionLabel { cfg: root.cfg; fs: root.fs - 3; anchors.bottom: parent.bottom; anchors.bottomMargin: 2; text: "Top processes" }
         }
         Repeater {
             model: root.cfg.showTop ? 3 : 0

@@ -25,10 +25,11 @@ Item {
         }
         PlainLabel {
             anchors.verticalCenter: parent.verticalCenter
-            fs: header.fs
+            cfg: header.ctl.cfg
             text: header.title
-            font.pixelSize: header.fs + 4
-            font.weight: Font.DemiBold
+            fs: header.fs + 4
+            strong: true
+            heading: true
         }
     }
     Row {

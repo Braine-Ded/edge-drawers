@@ -64,6 +64,23 @@ ShellRoot {
             });
         });
     }
+    // each step, once what it started is over
+    function steps(list) { const f = list.shift(); if (f) { f(); after(500, () => steps(list)); } else Qt.quit(); }
+    function here() { return { uid: store.note.uid, path: store.note.path }; }
+    function folders() {
+        const root = r.dir + "/state/notes";
+        steps([
+            () => { type("-n odd"); store.save(); type("-n odd, unsaved"); out("problem", store.addCategory("Büro $(x) 'q'")); },
+            () => store.place(here(), "Büro $(x) 'q'"),
+            () => { out("placed", [store.note.path.slice(root.length), files.read(store.note.path).text, store.note.text, store.note.lost]); store.renameNote(here(), "-rf"); },
+            () => { out("renamed", [store.note.path.slice(root.length), files.read(store.note.path).text, store.note.lost]); files.write(root + "/-rf.md", "another"); store.renameCategory("Büro $(x) 'q'", "Work"); },
+            () => { out("category", [store.categories, store.note.path.slice(root.length), store.note.lost, store.note.unsaved]); files.write(root + "/Work/photo.png", "p"); store.dropCategory("Work"); },
+            () => { out("stays", [store.categories, store.message, files.read(root + "/Work/photo.png").text, files.read(root + "/-rf 2.md").text, files.read(root + "/-rf.md").text]); files.remove(root + "/Work/photo.png"); },
+            () => store.dropCategory("Work"),
+            () => { out("gone", [store.categories, files.exists(root + "/Work")]); files.move(root + "/-rf 2.md", root + "/-rf.md", ok => out("over", ok)); },
+            () => { out("whole", [files.read(root + "/-rf 2.md").text, files.read(root + "/-rf.md").text]); store.save(); out("saved", files.read(store.note.path).text); }
+        ]);
+    }
     function locked() { type("x"); out("locked", store.saveTo("/proc/x.md")); out("text", store.note.text); Qt.quit(); }
     function full() {
         type("small"); out("small", store.save());

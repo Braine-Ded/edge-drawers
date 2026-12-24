@@ -5,7 +5,8 @@ import Ryoku.PluginKit.Singletons
 import "list.js" as List
 import "look.js" as Look
 
-// The task list: header (settings, pin, close), the add field, the tasks and a
+// The task list: header (settings, pin, close), the categories once there are
+// any (CategoryRow.qml), the add field, the tasks and a
 // footer. The field keeps the keyboard: Enter adds what is typed, or ticks the
 // selected task when the field is empty. Up/Down or Ctrl+K/J select, Ctrl+E
 // edits, Ctrl+D deletes, Ctrl+Z undoes a delete or clear. Escape clears the
@@ -20,11 +21,16 @@ Item {
     readonly property var cfg: root.ctl.cfg
     readonly property real fs: root.cfg.fontSize
     readonly property real rowH: Math.round(root.fs * 2.5)
-    readonly property bool busy: field.text.length > 0 || editingCount > 0
+    readonly property bool busy: field.text.length > 0 || editingCount > 0 || categories.busy || menu.visible
     property int editingCount: 0
     property int tick: 0
 
     function focusInput() { field.take(); }
+    // the menu that puts a task in a category, at a point of `item`
+    function askCategory(task, item, x, y) {
+        const p = item.mapToItem(root, x, y);
+        menu.open(categories.menuRows(task.category || "", name => root.todos.place(task.id, name)), p.x, p.y);
+    }
 
     // ── selection ──
     // by id, so it stays on its task when the list changes elsewhere
@@ -60,10 +66,15 @@ Item {
     function handleKey(event) {
         const ctrl = (event.modifiers & Qt.ControlModifier) && !(event.modifiers & (Qt.AltModifier | Qt.ShiftModifier));
         const ctrlShift = (event.modifiers & Qt.ControlModifier) && (event.modifiers & Qt.ShiftModifier) && !(event.modifiers & Qt.AltModifier);
+        if (categories.handleKey(event)) { event.accepted = true; return; }
         if (ctrlShift && event.key === Qt.Key_D) { root.clearDone(); event.accepted = true; return; }
         if (event.key === Qt.Key_Down || (ctrl && event.key === Qt.Key_J)) root.move(1);
         else if (event.key === Qt.Key_Up || (ctrl && event.key === Qt.Key_K)) root.move(-1);
         else if (ctrl && event.key === Qt.Key_E) root.editSelected();
+        else if (ctrl && event.key === Qt.Key_M) {
+            const row = root.selectedIndex >= 0 ? listView.itemAtIndex(root.selectedIndex) : null;
+            if (row) root.askCategory(row.modelData, row, 30, row.height);
+        }
         else if (ctrl && event.key === Qt.Key_D) root.removed(root.act(id => root.todos.remove(id)));
         else if (ctrl && event.key === Qt.Key_Z && field.text.length === 0) { if (root.todos.undo()) root.undoHint = false; }
         else if (event.key === Qt.Key_Escape && field.text.length > 0) field.text = "";
@@ -72,7 +83,7 @@ Item {
     }
 
     readonly property var ordered: {
-        let list = (root.todos ? root.todos.items : []).slice();
+        let list = (root.todos ? root.todos.shown : []).slice();
         if (root.cfg.hideDone) list = list.filter(t => !t.done);
         const byNew = (a, b) => (b.created || 0) - (a.created || 0);
         const byOld = (a, b) => (a.created || 0) - (b.created || 0);
@@ -101,7 +112,7 @@ Item {
     readonly property real noticeH: notice.visible ? notice.height + 8 : 0
     readonly property real restHeight: root.implicitHeight
     // all but the notice and the tasks
-    readonly property real around: header.height + 8 + field.height + 8 + 6 + footer.height
+    readonly property real around: header.height + 8 + (categories.shown ? categories.height + 8 : 0) + field.height + 8 + 6 + footer.height
     readonly property real maxHeight: root.around + root.cfg.maxRows * root.rowH
     readonly property real minHeight: root.around + 2 * root.rowH
 
@@ -120,6 +131,14 @@ Item {
                 color: Theme.dim
                 fs: root.fs - 1
             }
+            IconButton { objectName: "first-category"; fs: root.fs; text: "new_label"; visible: !categories.shown; onClicked: categories.add() }
+        }
+
+        CategoryRow {
+            id: categories
+            cfg: root.cfg
+            store: root.todos
+            onFinished: root.focusInput()
         }
 
         Notice {
@@ -156,7 +175,7 @@ Item {
                 cfg: root.cfg
                 anchors.centerIn: parent
                 visible: root.ordered.length === 0
-                text: (root.todos ? root.todos.items : []).length === 0 ? "Nothing to do" : "All done"
+                text: (root.todos ? root.todos.shown : []).length === 0 ? "Nothing to do" : "All done"
                 color: Theme.faint
             }
 
@@ -167,16 +186,16 @@ Item {
                 property bool editing: false
                 function startEdit() {
                     row.editing = true;
-                    edit.text = row.modelData.text;
-                    edit.forceActiveFocus();
-                    edit.selectAll();
+                    edit.start(row.modelData.text);
                 }
                 onEditingChanged: root.editingCount += editing ? 1 : -1
                 Component.onDestruction: if (editing) root.editingCount -= 1
                 width: listView.width
                 height: root.rowH
 
+                objectName: "task-" + row.modelData.id
                 HoverHandler { id: hover }
+                MouseArea { anchors.fill: parent; acceptedButtons: Qt.RightButton; onClicked: mouse => root.askCategory(row.modelData, row, mouse.x, mouse.y) }
 
                 RowPlate { cfg: root.cfg; hovered: hover.hovered; selected: row.selected }
 
@@ -203,8 +222,9 @@ Item {
                     anchors.right: del.left
                     anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: root.cfg.showDates && !row.editing && text.length > 0
-                    text: root.cfg.showDates ? (void root.tick, root.fmtDate(row.modelData.created)) : ""
+                    visible: !row.editing && text.length > 0
+                    // under all, also where it belongs
+                    text: [root.todos.category === "" ? row.modelData.category : "", root.cfg.showDates ? (void root.tick, root.fmtDate(row.modelData.created)) : ""].filter(s => s).join("  ")
                     color: Theme.faint
                     fs: root.fs - 2
                 }
@@ -227,30 +247,28 @@ Item {
                     }
                 }
 
-                TextField {
+                NameEdit {
                     id: edit
+                    cfg: root.cfg
                     visible: row.editing
                     anchors.left: check.right
                     anchors.leftMargin: 4
                     anchors.right: del.left
                     anchors.rightMargin: 6
                     anchors.verticalCenter: parent.verticalCenter
-                    background: null
-                    padding: 0
-                    color: Theme.bright
-                    selectionColor: Theme.accent
-                    font.family: Look.font(root.cfg.stripStyle, Theme.font)
-                    font.pixelSize: root.fs
-                    onAccepted: {
+                    onDone: next => {
                         // renaming rebuilds the rows, this one included: do it last
-                        const id = row.modelData.id, next = text, clearing = next.trim().length === 0;
+                        const id = row.modelData.id, clearing = next.trim().length === 0;
                         row.editing = false;
                         root.focusInput();
                         const ok = root.todos.rename(id, next);
                         if (clearing) root.removed(ok);
                     }
-                    onActiveFocusChanged: if (!activeFocus && row.editing) row.editing = false
-                    Keys.onEscapePressed: event => { row.editing = false; root.focusInput(); event.accepted = true; }
+                    onCancelled: {
+                        if (!row.editing) return;
+                        row.editing = false;
+                        root.focusInput();
+                    }
                 }
 
                 Text {
@@ -289,7 +307,7 @@ Item {
                 anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.undoHint ? "Ctrl+Z to undo"
-                    : root.selectedIndex >= 0 ? "Enter tick, Ctrl+E edit, Ctrl+D delete"
+                    : root.selectedIndex >= 0 ? "Enter tick, Ctrl+E edit, Ctrl+M move, Ctrl+D delete"
                     : "Up and Down to select, F1 for keys"
                 color: Theme.faint
                 fs: root.fs - 2
@@ -314,4 +332,6 @@ Item {
             }
         }
     }
+
+    PickMenu { id: menu; cfg: root.cfg; onClosed: root.focusInput() }
 }

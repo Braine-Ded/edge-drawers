@@ -124,6 +124,21 @@ Item {
             d.set("stripShows", "icons"); SystemTray.items = { values: [] }; compare(d.face, null);
         }
 
+        // ── the text on the strip ──
+        function test_the_strip_says_what_you_type_data() { return each_data(); }
+        function test_the_strip_says_what_you_type(row) {
+            const d = show(row.tag), usual = d.label; compare(usual, row.tag.toUpperCase());
+            d.page = "settings"; wait(20);
+            const field = part("set-stripText"); field.parent.parent.parent.parent.current = field.item; keyClick(Qt.Key_Return); wait(0);
+            for (const c of "Work and other things") keyClick(c);
+            keyClick(Qt.Key_Return); compare(d.cfg.stripText, "Work and other t"); compare(d.label, "Work and other t");
+            d.set("stripText", ""); compare(d.label, usual);
+        }
+        function test_the_calendars_strip_shows_the_time_or_its_name() {
+            const d = svc.drawer("calendar"); verify(d.face);
+            d.set("stripShows", "name"); compare(d.face, null);
+        }
+
         function test_changes_reset_and_save() {
             const d = show("notes"); d.page = "settings"; wait(20);
             keyClick(Qt.Key_Down); keyClick(Qt.Key_Down); keyClick(Qt.Key_Down);    // past the two actions, the gap

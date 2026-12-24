@@ -9,7 +9,9 @@ QtObject {
 
     required property var svc
     required property string drawerId
-    required property string label       // on the edge strip
+    required property string name
+    // on the edge strip
+    readonly property string label: ctl.cfg.stripText.slice(0, Layout.TEXT_MAX) || ctl.name
     required property Component body     // the drawer's content (see Drawer.qml)
     property Component face: null        // what its strip shows instead of the name (see Strip.qml)
 

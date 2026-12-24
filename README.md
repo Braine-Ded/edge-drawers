@@ -22,6 +22,30 @@ keys and mouse actions, and the gear its own settings.
 | Ctrl+, | settings: Up/Down or Tab move, Left/Right change, Enter or Space flip or type |
 | Escape | go back from settings or keys, then close the drawer |
 
+## Categories
+
+The todo and the notes drawer can each be divided into categories, shown as a row
+of tabs. The label button at the top makes the first one; until then there is no row.
+
+- **All** shows everything. A task or note made there has no category; one made
+  in a category belongs to it.
+- Right click a task or a note, or press Ctrl+M, to move it to a category or to a
+  new one.
+- Double-click a category to rename it, drag it to change the order, and click its
+  cross twice to delete it. That deletes no task or note: they are still under All.
+
+  | Key | Does |
+  | --- | --- |
+  | Ctrl+PgUp / Ctrl+PgDn | the category before, or the next |
+  | Ctrl+1 to Ctrl+9 | a category by its place; 1 is All |
+  | Ctrl+M | move the selected task, or the note |
+
+- In the todo drawer, "open" and "clear done" are about the category shown.
+- A category of notes is a folder in the notes folder, and every folder there is a
+  category, except hidden ones and those inside others. Moving a note moves its
+  file; if the name is taken there, it gets a number. A folder that holds other
+  things than notes stays when its category is deleted.
+
 ## Todo drawer
 
 - Type a task and press Enter to add it. Click the circle to tick it.
@@ -65,7 +89,8 @@ graphs of the last 60 seconds.
 ## Calendar drawer
 
 A month, the events of the chosen day, and a field to add one. Its strip shows
-the date and the time: on one line, or on a side edge also stacked upright.
+the date and the time: on one line, or on a side edge also stacked upright. It can
+also show a text instead.
 
 - The arrows choose a day, Page Up/Down or the wheel change the month, Home goes
   back to today.
@@ -78,9 +103,11 @@ the date and the time: on one line, or on a side edge also stacked upright.
 
 Notes in tabs, each a `.md` or `.txt` file of its own.
 
-- Only Ctrl+S writes a note's file, named after its first line. What you type
+- Only Ctrl+S writes a note's file. What you type
   goes to a draft within two seconds, so neither closing the drawer nor a crash
   loses it. A dot on the tab means unsaved.
+- Double-click a note's tab, or press F2, to name it. That renames its file. One
+  you never named goes by its first line until you save it.
 - New notes go to the plugin's own folder, or to the one you choose in the gear.
   Ctrl+Shift+S keeps one somewhere else, and Ctrl+O opens any `.md` or `.txt` file.
 - Ctrl+L lists every note. Deleting moves a note to the trash, and Ctrl+Z
@@ -114,6 +141,7 @@ The apps in the system tray, for a desktop without a bar.
 - What has a place on an edge is a drawer's strip. The drawer itself is as
   large as you like: it opens at the middle of its strip, moved only as far as it
   must to stay on the screen.
+- Each strip can have a text of your own, up to 16 characters, in its drawer's gear.
 - Drag either end of a strip in the Arrange view (or press + and -, or use its
   gear) to make it longer or shorter, from what is written on it up to the next
   strip. One that is alone can take the whole edge. The strip is also what you
@@ -222,13 +250,15 @@ The plugin's framePopout placement is the centred quick view.
   its settings and where the quick view is placed, and
   `ryoku-plugins-place edge-drawers framePopout center center` if it was moved.
 - Reads and writes, in `$XDG_STATE_HOME/ryoku/plugins/edge-drawers/`: `todos.json`
-  (an array of `{ id, text, done, created }`), `events.json` (an array of `{ id, date,
+  (an array of `{ id, text, done, created, category }`), `todo-categories.json`, `events.json` (an array of `{ id, date,
   time, endTime, text }`), `notes.json`
-  (the open tabs), `drafts/`, `notes/`, and `tray.json` (the hidden tray apps).
+  (the open tabs, and the order of the categories), `drafts/`, `notes/`, and `tray.json` (the hidden tray apps).
 - Outside that folder it writes only notes, only where you put them: in the
-  folder chosen in the gear, with Ctrl+Shift+S, or by saving a file you opened.
+  folder chosen in the gear and its categories' folders, with Ctrl+Shift+S, or by
+  saving or renaming a file you opened.
 - While the notes drawer is on an edge, runs `mkdir -p` for its folders, `find` to
-  list notes and folders, `rm` on its own drafts, and `gio trash` when you delete or
+  list notes and folders, `rm` on its own drafts, `mv -n` to rename or
+  move a note or a category, `rmdir` on an empty category, and `gio trash` when you delete or
   move a note.
 - While the tray drawer is on an edge, talks to the tray apps over the session bus and
   runs `ryoku-shell icons <name>` to find icons they give by name.
@@ -246,5 +276,5 @@ shared and need nothing more.
 `tests/run` runs everything offscreen, or only the files named:
 `tests/run tst_drawer.qml`. Quickshell's types are stand-ins (`tests/stubs`).
 `tests/run-disk` checks the notes on a real disk: a full one, being killed while
-typing, the trash. `tests/run-vim` compares the vim keys with vim itself. They are
+typing, the trash, moving notes between categories. `tests/run-vim` compares the vim keys with vim itself. They are
 left out of `git archive`, so an install from an export skips them.

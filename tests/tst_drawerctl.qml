@@ -12,7 +12,7 @@ Item {
     property int commits: 0
     QtObject {
         id: fakeSvc
-        property var cfg: ({ todo: { openDelay: 120 } })
+        property var cfg: ({ todo: { openDelay: 120, stripText: "" } })
         property var layout: ({ right: { anchor: "end", items: ["todo"], separators: [24, 24] } })
         function edgeOf() { return "right"; }
         function commit() { top.commits++; }
@@ -26,7 +26,7 @@ Item {
         id: host
         Item {
             property alias ctl: c
-            DrawerCtl { id: c; svc: fakeSvc; drawerId: "todo"; label: "TODO"; body: blank }
+            DrawerCtl { id: c; svc: fakeSvc; drawerId: "todo"; name: "TODO"; body: blank }
         }
     }
 

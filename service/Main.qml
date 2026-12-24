@@ -31,41 +31,42 @@ Item {
         id: todoCtl
         svc: svc
         drawerId: "todo"
-        label: "TODO"
+        name: "TODO"
         body: Component { TodoBody { ctl: todoCtl; todos: tasks } }
     }
     DrawerCtl {
         id: systemCtl
         svc: svc
         drawerId: "system"
-        label: "SYSTEM"
+        name: "SYSTEM"
         body: Component { SystemBody { ctl: systemCtl } }
     }
     DrawerCtl {
         id: calendarCtl
         svc: svc
         drawerId: "calendar"
-        label: "CALENDAR"
-        face: Component { DateFace { now: clock.date; timeFormat: calendarCtl.cfg.timeFormat; stacked: calendarCtl.cfg.stripLines === "stacked" } }
+        name: "CALENDAR"
+        face: calendarCtl.cfg.stripShows === "time" ? dateFace : null
         body: Component { CalendarBody { ctl: calendarCtl; events: calendarEvents; now: clock.date } }
     }
     DrawerCtl {
         id: notesCtl
         svc: svc
         drawerId: "notes"
-        label: "NOTES"
+        name: "NOTES"
         body: Component { NotesBody { ctl: notesCtl; store: notes } }
     }
     DrawerCtl {
         id: trayCtl
         svc: svc
         drawerId: "tray"
-        label: "TRAY"
+        name: "TRAY"
         // no more icons than rows, so that many apps don't take the whole edge
         readonly property var icons: trayItems.item && trayCtl.cfg.stripShows === "icons" ? trayItems.item.shown.slice(0, trayCtl.cfg.maxRows) : []
         face: trayCtl.icons.length > 0 ? trayFace : null
         body: Component { TrayBody { ctl: trayCtl; tray: trayItems.item; missing: trayItems.status === Loader.Error } }
     }
+    Component { id: dateFace; DateFace { now: clock.date; timeFormat: calendarCtl.cfg.timeFormat; stacked: calendarCtl.cfg.stripLines === "stacked" } }
     Component { id: trayFace; TrayFace { apps: trayCtl.icons } }
     readonly property var drawers: [systemCtl, todoCtl, calendarCtl, notesCtl, trayCtl]
 
@@ -73,7 +74,7 @@ Item {
     // what every drawer has of its own
     readonly property var look: ({
         gap: 8, width: 360, height: 0, opacity: 96, fontSize: 13,
-        hoverThickness: 6, stripLength: 180
+        hoverThickness: 6, stripLength: 180, stripText: ""
     })
     readonly property var defaults: ({
         // the first layout. A drawer added later stays out of it, so it
@@ -87,14 +88,14 @@ Item {
         },
         drawers: {
             todo: Object.assign({}, svc.look, {
-                maxRows: 10, sort: "open-first", hideDone: false, showDates: true, dateFormat: "relative", confirmClear: false
+                width: 440, maxRows: 14, sort: "open-first", hideDone: false, showDates: true, dateFormat: "relative", confirmClear: false
             }),
             system: Object.assign({}, svc.look, {
                 width: 340,
                 showCpu: true, showGpu: true, showMem: true, showDisks: true, showNet: true, showBattery: true, showTop: true
             }),
-            calendar: Object.assign({}, svc.look, { weekStart: "auto", timeFormat: "HH:mm", stripLines: "one", maxRows: 3 }),
-            notes: Object.assign({}, svc.look, { width: 420, folder: "", vim: false, vimEscape: "" }),
+            calendar: Object.assign({}, svc.look, { weekStart: "auto", stripShows: "time", timeFormat: "HH:mm", stripLines: "one", maxRows: 3 }),
+            notes: Object.assign({}, svc.look, { width: 560, folder: "", vim: false, vimEscape: "" }),
             tray: Object.assign({}, svc.look, { stripShows: "icons", maxRows: 8 })
         }
     })

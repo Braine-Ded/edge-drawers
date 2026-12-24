@@ -19,6 +19,14 @@ FocusScope {
     property var settings: []
     property var help: []
 
+    // the help of drawers with categories (CategoryRow.qml)
+    readonly property var categoryHelp: ["Categories", [
+        ["Ctrl+M, right click", "move to a category, or to a new one"],
+        ["Ctrl+PgUp / PgDn", "the category before, or the next"],
+        ["Ctrl+1 to 9", "a category by its place; 1 is all"],
+        ["Double click, drag", "rename one, or change the order"]
+    ]]
+
     readonly property bool busy: body.view.busy
     // settings and help are as tall as the page they replace, but at least as
     // tall as a todo list of five, and scroll inside that

@@ -119,8 +119,124 @@ Item {
             const p = saved("Old title");
             type("New title"); store.save();
             compare(store.note.path, p);
-            compare(store.titleOf(store.note), "New title");
+            compare(store.titleOf(store.note), "Old title");
         }
+
+        // ── names ──
+        function e(n) { return n || { uid: store.note.uid, path: store.note.path }; }
+        function test_the_first_line_is_only_the_name_until_there_is_one() {
+            type("call mum"); compare(store.titleOf(store.note), "call mum");
+            compare(store.renameNote(e(), "Family"), ""); compare(store.titleOf(store.note), "Family");
+            type("call dad"); compare(store.titleOf(store.note), "Family");
+            compare(Object.keys(disk.disk).filter(p => p.startsWith("/s/notes/")), []);
+            store.save(); compare(store.note.path, "/s/notes/Family.md");
+        }
+        function test_a_name_given_before_saving_survives_a_restart() {
+            type("call mum"); store.renameNote(e(), "Family"); restart(); compare(store.titleOf(store.note), "Family"); compare(store.note.text, "call mum");
+        }
+        function test_renaming_moves_the_file_and_saves_nothing() {
+            disk.disk["/h/x.txt"] = "one"; store.open("/h/x.txt"); type("one two");
+            compare(store.renameNote(e(), "a/b: c?"), "");
+            compare(disk.disk["/h/a b c.txt"], "one"); compare(disk.disk["/h/x.txt"], undefined); compare(disk.trashed, []);
+            compare(store.note.path, "/h/a b c.txt"); verify(store.note.unsaved); verify(!store.note.lost);
+            restart(); compare(store.note.path, "/h/a b c.txt"); compare(store.note.text, "one two");
+            store.refresh(); compare(store.entries.map(x => x.path), ["/h/a b c.txt"]);
+            store.save(); compare(disk.disk["/h/a b c.txt"], "one two");
+        }
+        function test_renaming_never_replaces_a_note() {
+            saved("a"); store.create(); const p = saved("b");
+            verify(store.renameNote(e(), "a") !== ""); compare(store.note.path, p); compare(disk.disk["/s/notes/a.md"], "a");
+            verify(store.renameNote(e(), " .. ") !== ""); compare(store.renameNote(e(), "b"), "");
+        }
+        function test_renaming_one_that_is_not_open() {
+            saved("a"); store.closeTab(store.current); store.refresh();
+            compare(store.renameNote(store.entries[0], "z"), ""); compare(store.entries.map(x => x.title), ["z"]); compare(store.tabs.count, 1);
+        }
+        function test_a_move_that_fails_changes_nothing() {
+            const p = saved("a"); disk.stuck = true; store.renameNote(e(), "z");
+            compare(store.note.path, p); verify(/[Cc]ould not/.test(store.message)); type("b"); verify(store.save()); compare(disk.disk[p], "b");
+        }
+        function test_nothing_is_saved_while_its_file_moves() {
+            const p = saved("a"); type("b"); disk.slow = true; store.renameNote(e(), "z");
+            verify(!store.save()); disk.finishMoves(); compare(disk.disk[p], undefined); verify(store.save()); compare(disk.disk["/s/notes/z.md"], "b");
+        }
+
+        // ── categories, which are folders ──
+        function folders(...names) { for (const n of names) compare(store.addCategory(n), ""); }
+        function test_every_folder_is_one_but_not_hidden_or_deeper() {
+            Object.assign(disk.disk, { "/s/notes/Work/a.md": "a", "/s/notes/Work/deep/b.md": "b", "/s/notes/.obsidian/c.md": "c", "/s/notes/d.md": "d" });
+            disk.dirs = disk.dirs.concat(["/s/notes/Empty"]); store.refresh();
+            compare(store.categories, ["Empty", "Work"]); compare(store.entries.map(x => x.title).sort(), ["a", "d"]);
+            store.showCategory("Work"); compare(store.entries.map(x => x.title), ["a"]);
+        }
+        function test_a_new_note_goes_in_the_one_shown() {
+            folders("Work"); store.showCategory("Work"); compare(saved("report"), "/s/notes/Work/report.md");
+        }
+        function test_never_saved_it_remembers_where_it_goes() {
+            folders("Work"); store.showCategory("Work"); type("report"); restart();
+            compare(store.category, "Work"); compare(store.note.text, "report"); store.save(); compare(store.note.path, "/s/notes/Work/report.md");
+        }
+        function test_the_tabs_are_those_of_the_one_shown() {
+            saved("loose"); folders("Work"); store.showCategory("Work"); saved("report"); store.create(); saved("plan");
+            const names = () => store.shownTabs.map(u => store.titleOf(store.byUid(u)));
+            compare(names(), ["report", "plan"]); store.step(1); compare(store.note.text, "report"); store.step(1); compare(store.note.text, "plan");
+            store.showCategory(""); compare(names(), ["loose", "report", "plan"]); compare(store.note.text, "loose");
+            store.showCategory("Work"); compare(store.note.text, "plan");
+        }
+        function test_an_empty_one_leaves_no_blank_tabs_behind() {
+            saved("loose"); folders("A", "B"); for (const c of ["A", "B", "A", ""]) store.showCategory(c);
+            compare(store.tabs.count, 1); compare(store.note.text, "loose");
+        }
+        function test_closing_the_last_tab_of_one_stays_there() {
+            saved("loose"); folders("Work"); store.showCategory("Work"); saved("report"); store.closeTab(store.current);
+            compare(store.category, "Work"); compare(store.note.text, ""); compare(saved("next"), "/s/notes/Work/next.md");
+        }
+        function test_opening_one_from_elsewhere_shows_it() {
+            folders("Work"); store.showCategory("Work"); disk.disk["/h/x.md"] = "x"; store.open("/h/x.md"); compare(store.category, ""); compare(store.note.text, "x");
+        }
+        function test_moving_a_note_moves_its_file() {
+            const p = saved("report"); folders("Work"); type("report 2"); store.place(e(), "Work");
+            compare(disk.disk["/s/notes/Work/report.md"], "report"); compare(disk.disk[p], undefined); verify(store.note.unsaved); verify(!store.note.lost);
+            compare(store.categoryOf(store.note), "Work"); store.place(e(), ""); compare(store.note.path, p); compare(disk.disk[p], "report");
+        }
+        function test_a_taken_name_gets_a_number() {
+            disk.disk["/s/notes/Work/a.txt"] = "theirs"; disk.disk["/s/notes/a.txt"] = "mine"; store.refresh(); store.open("/s/notes/a.txt");
+            store.place(e(), "Work"); compare(disk.disk["/s/notes/Work/a 2.txt"], "mine"); compare(disk.disk["/s/notes/Work/a.txt"], "theirs");
+        }
+        function test_one_kept_elsewhere_moves_in() {
+            disk.disk["/h/x.md"] = "x"; store.open("/h/x.md"); folders("Work"); store.place(e(), "Work"); store.refresh();
+            compare(store.entries.map(x => x.path), ["/s/notes/Work/x.md"]); compare(store.outside, []);
+        }
+        function test_moving_one_out_of_sight_shows_another() {
+            folders("A", "B"); store.showCategory("A"); saved("one"); store.create(); saved("two"); store.place(e(), "B");
+            compare(store.category, "A"); compare(store.note.text, "one"); store.place(e(), "B"); compare(store.note.text, ""); compare(store.shownTabs.length, 1);
+        }
+        function test_renaming_one_keeps_what_is_open() {
+            folders("Work"); store.showCategory("Work"); saved("report"); type("report 2"); store.writeDrafts(); store.create(); type("loose"); store.step(1);
+            compare(store.renameCategory("Work", "Office"), ""); compare(store.categories, ["Office"]); compare(store.category, "Office");
+            compare(disk.disk["/s/notes/Office/report.md"], "report"); compare(store.note.path, "/s/notes/Office/report.md"); verify(store.note.unsaved); verify(!store.note.lost);
+            restart(); compare(store.category, "Office"); compare(store.shownTabs.length, 2); store.save(); compare(disk.disk["/s/notes/Office/report.md"], "report 2");
+        }
+        function test_deleting_one_keeps_every_note() {
+            disk.disk["/s/notes/a.md"] = "loose"; folders("Work"); store.showCategory("Work"); saved("a"); store.create(); saved("b"); store.create(); type("draft");
+            store.dropCategory("Work"); compare(store.categories, []); compare(store.category, "");
+            compare([disk.disk["/s/notes/a.md"], disk.disk["/s/notes/a 2.md"], disk.disk["/s/notes/b.md"]], ["loose", "a", "b"]); compare(disk.trashed, []);
+            compare(store.note.text, "draft"); store.save(); compare(store.note.path, "/s/notes/draft.md");
+        }
+        function test_a_folder_with_other_things_stays() {
+            folders("Work"); store.showCategory("Work"); saved("a"); disk.disk["/s/notes/Work/photo.png"] = "p"; disk.disk["/s/notes/Work/.x"] = "h";
+            store.dropCategory("Work"); compare(store.categories, ["Work"]); compare(disk.disk["/s/notes/a.md"], "a"); compare(disk.disk["/s/notes/Work/photo.png"], "p");
+            verify(store.message.indexOf("photo.png") >= 0, store.message);
+        }
+        function test_a_folder_that_went_is_no_longer_shown() {
+            folders("Work"); store.showCategory("Work"); disk.dirs = disk.dirs.filter(d => d !== "/s/notes/Work"); store.refresh();
+            compare(store.categories, []); compare(store.category, "");
+        }
+        function test_another_folder_keeps_the_old_categories_notes() {
+            folders("Work"); store.showCategory("Work"); saved("report"); store.chosen = "/h/new"; store.refresh();
+            compare(store.categories, []); compare(store.entries.map(x => x.path), ["/s/notes/Work/report.md"]);
+        }
+        function test_order_is_kept() { folders("A", "B"); store.orderCategories(["B", "A"]); restart(); compare(store.categories, ["B", "A"]); }
         function test_moving_a_note() {
             const p = saved("Idea");
             verify(store.saveTo("~/Obsidian/"));

@@ -6,6 +6,8 @@ var LARGE = 1000000;   // typing starts to lag above this
 
 function isNote(path) { return /\.(md|txt)$/i.test(path); }
 function dirOf(path) { return path.slice(0, path.lastIndexOf("/")) || "/"; }
+// whether it is in a hidden folder somewhere below `dir`
+function hidden(path, dir) { return path.slice(dir.length).split("/").slice(0, -1).some(p => p.startsWith(".")); }
 function nameOf(path) { return path.slice(path.lastIndexOf("/") + 1); }
 function stemOf(path) { return nameOf(path).replace(/\.(md|txt)$/i, ""); }
 function expand(path, home) { return path === "~" || path.startsWith("~/") ? home + path.slice(1) : path; }
@@ -23,13 +25,17 @@ function title(text) {
 }
 // A file name from it. Leaves out what Linux, Windows or Obsidian refuse.
 function fileName(text) {
-    const s = title(text).replace(/[\/\\:*?"<>|#^\[\]\x00-\x1f\x7f]/g, " ").replace(/\s+/g, " ").replace(/^[. ]+|[. ]+$/g, "");
-    return s || "Note";
+    return cleanName(title(text)) || "Note";
 }
-// `stem`.md in `dir`, numbered if `taken(path)` says it is
-function freePath(dir, stem, taken) {
+// one the user typed, as a file name without its ending; "" if nothing is left
+function cleanName(typed) {
+    return typed.replace(/\.(md|txt)$/i, "").replace(/[\/\\:*?"<>|#^\[\]\x00-\x1f\x7f]/g, " ").replace(/\s+/g, " ").slice(0, 100).replace(/^[. ]+|[. ]+$/g, "");
+}
+function endOf(path) { return path.slice(dirOf(path).length).replace(/^.*(\.[^.]*)$/, "$1"); }
+// `stem` in `dir`, numbered if `taken(path)` says it is; a .md unless told
+function freePath(dir, stem, taken, end) {
     for (let n = 1; ; n++) {
-        const p = dir + "/" + stem + (n > 1 ? " " + n : "") + ".md";
+        const p = dir + "/" + stem + (n > 1 ? " " + n : "") + (end || ".md");
         if (!taken(p)) return p;
     }
 }

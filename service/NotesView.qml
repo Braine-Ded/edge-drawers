@@ -5,7 +5,8 @@ import Ryoku.PluginKit.Singletons
 import "notes.js" as Notes
 import "look.js" as Look
 
-// The notes drawer's page: tabs, and below them the note, the list of all
+// The notes drawer's page: the categories once there are any (CategoryRow.qml),
+// the open notes of the one shown as tabs, and below them the note, the list of all
 // notes, or the box that asks for a path (NotePath.qml). NoteStore holds the
 // notes and decides what is saved when. The keys are in NotesBody.qml.
 FocusScope {
@@ -18,8 +19,8 @@ FocusScope {
     readonly property var cfg: root.ctl.cfg
     readonly property real fs: root.cfg.fontSize
     readonly property real rowH: Math.round(root.fs * 2.5)
-    readonly property bool busy: root.page !== "note"
-    implicitHeight: 440
+    readonly property bool busy: root.page !== "note" || root.typing
+    implicitHeight: 572
     readonly property real minHeight: 240
     readonly property real restHeight: root.implicitHeight
     readonly property real maxHeight: root.implicitHeight
@@ -33,10 +34,14 @@ FocusScope {
         return at >= 0 && at < editors.count ? editors.itemAt(at) : null;
     }
 
-    onLiveChanged: if (!root.live) { root.page = "note"; root.store.writeDrafts(); }
+    onLiveChanged: {
+        if (root.live) { root.store.refresh(root.arrive); return; }
+        root.page = "note";
+        root.store.writeDrafts();
+    }
     onNoteChanged: Qt.callLater(root.refocus)
     // not from under the drawer's settings or help
-    function refocus() { if (root.live && root.ctl.page === "main") root.focusInput(); }
+    function refocus() { if (root.live && root.ctl.page === "main" && !root.typing) root.focusInput(); }
     function focusInput() {
         if (root.page === "path") pathBox.take();
         else if (root.page === "list") listView.forceActiveFocus();
@@ -46,6 +51,7 @@ FocusScope {
     }
     function show(page) {
         root.page = page;
+        root.offered = false;
         if (page === "list") { root.store.refresh(); listView.currentIndex = 0; }
         Qt.callLater(root.refocus);
     }
@@ -54,6 +60,41 @@ FocusScope {
     function toggleReading() { root.reading = !root.reading; root.show("note"); }
     function toggleList() { root.show(root.page === "list" ? "note" : "list"); }
     function openEntry(entry) { if (entry && root.store.openEntry(entry)) root.show("note"); }
+
+    // ── categories and names ──
+    // a name is being typed, or the menu is open
+    readonly property bool typing: categories.busy || menu.visible || root.naming !== ""
+    property string naming: ""           // the note being renamed, by keyOf
+    function keyOf(e) { return e.uid || e.path; }
+    property bool offered: false         // the list came by itself
+    // where a category has notes but none open, the list of them
+    function arrive() {
+        if (root.store.category !== "" && root.store.blank(root.store.note) && root.store.entries.length > 0) {
+            if (root.page === "note") { root.show("list"); root.offered = true; }
+        } else if (root.page === "list" && root.offered) root.show("note");
+        listView.currentIndex = 0;
+    }
+    Connections {
+        target: root.store
+        function onCategoryChanged() { Qt.callLater(root.arrive); }
+    }
+    function rename(e) { if (e) root.naming = root.keyOf(e); }
+    function named(e, text) {
+        const wrong = root.store.renameNote(e, text);
+        if (wrong !== "") root.store.say(wrong); else root.stopNaming();
+    }
+    function stopNaming() { root.naming = ""; root.refocus(); }
+    // what to do with a note, at a point of `item`
+    function askNote(e, item, x, y) {
+        const at = item.mapToItem(root, x, y), n = root.store.noteOf(e);
+        menu.open([{ name: "Rename", run: () => root.rename(e) }]
+            .concat(categories.menuRows(n ? root.store.categoryOf(n) : root.store.categoryAt(e.path), name => root.store.place(e, name))), at.x, at.y);
+    }
+    // the note the keys are about: the one marked in the list, or the one shown
+    function chosen() {
+        if (root.page === "list") return { e: listView.current, item: listView.currentItem };
+        return root.note ? { e: { uid: root.note.uid, path: root.note.path }, item: tabRow.currentItem } : { e: null, item: null };
+    }
 
     // ── vim (Vim.qml) ──
     // what was last copied or deleted, and looked for, whichever the note
@@ -82,7 +123,10 @@ FocusScope {
         const mods = event.modifiers & (Qt.ControlModifier | Qt.ShiftModifier | Qt.AltModifier);
         const ctrl = mods === Qt.ControlModifier, both = mods === (Qt.ControlModifier | Qt.ShiftModifier);
         const s = root.store, k = event.key;
-        if (ctrl && k === Qt.Key_S) s.save();
+        if (categories.handleKey(event)) {}
+        else if (root.page !== "path" && k === Qt.Key_F2 && mods === 0) root.rename(root.chosen().e);
+        else if (root.page !== "path" && ctrl && k === Qt.Key_M) { const c = root.chosen(); if (c.e && c.item) root.askNote(c.e, c.item, 10, c.item.height); }
+        else if (ctrl && k === Qt.Key_S) s.save();
         else if (both && k === Qt.Key_S) root.askPath(true);
         else if (ctrl && k === Qt.Key_O) root.askPath(false);
         else if (ctrl && k === Qt.Key_N) root.create();
@@ -103,15 +147,25 @@ FocusScope {
         id: header
         ctl: root.ctl
         title: "Notes"
+        IconButton { objectName: "first-category"; fs: root.fs; text: "new_label"; visible: !categories.shown; onClicked: categories.add() }
         IconButton { fs: root.fs; text: "add"; onClicked: root.create() }
         IconButton { fs: root.fs; text: "menu_book"; on: root.reading; onClicked: root.toggleReading() }
         IconButton { fs: root.fs; text: "list"; on: root.page === "list"; onClicked: root.toggleList() }
     }
 
+    CategoryRow {
+        id: categories
+        anchors.top: header.bottom
+        anchors.topMargin: categories.shown ? 6 : 0
+        cfg: root.cfg
+        store: root.store
+        onFinished: root.refocus()
+    }
+
     // ── tabs ──
     ListView {
         id: tabRow
-        anchors.top: header.bottom
+        anchors.top: categories.bottom
         anchors.topMargin: 6
         width: parent.width
         height: root.rowH
@@ -119,21 +173,26 @@ FocusScope {
         clip: true
         spacing: 4
         boundsBehavior: Flickable.StopAtBounds
-        model: root.store.tabs
-        currentIndex: (void root.store.tabs.count, root.store.indexOf(root.store.current))
+        model: root.store.shownTabs
+        currentIndex: root.store.shownTabs.indexOf(root.store.current)
         highlightMoveDuration: 120
         delegate: Item {
             id: tab
-            required property string uid
+            required property string modelData
+            readonly property string uid: tab.modelData
             readonly property var note: root.store.byUid(tab.uid)
+            readonly property var entry: ({ uid: tab.uid, path: tab.note ? tab.note.path : "" })
+            readonly property bool editing: root.naming === tab.uid && root.page !== "list"
+            onEditingChanged: if (tab.editing) edit.start(root.store.titleOf(tab.note))
             readonly property bool here: tab.uid === root.store.current
             objectName: "tab-" + tab.uid
-            width: Math.min(150, name.implicitWidth + 34)
+            width: tab.editing ? 170 : Math.min(150, name.implicitWidth + 34)
             height: tabRow.height
             HoverHandler { id: tabHover }
             RowPlate { cfg: root.cfg; selected: tab.here; hovered: tabHover.hovered }
             PlainLabel {
                 id: name
+                visible: !tab.editing
                 anchors.left: parent.left
                 anchors.leftMargin: 10
                 anchors.right: end.left
@@ -146,11 +205,27 @@ FocusScope {
             }
             MouseArea {
                 anchors.fill: parent
-                acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                enabled: !tab.editing
+                acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+                onDoubleClicked: mouse => { if (mouse.button === Qt.LeftButton) root.rename(tab.entry); }
                 onClicked: mouse => {
-                    if (mouse.button === Qt.MiddleButton) root.store.closeTab(tab.uid);
+                    if (mouse.button === Qt.RightButton) root.askNote(tab.entry, tab, mouse.x, tab.height);
+                    else if (mouse.button === Qt.MiddleButton) root.store.closeTab(tab.uid);
                     else { root.store.show(tab.uid); root.show("note"); }
                 }
+            }
+            NameEdit {
+                id: edit
+                visible: tab.editing
+                anchors.left: parent.left
+                anchors.leftMargin: 10
+                anchors.right: end.left
+                anchors.rightMargin: 2
+                anchors.verticalCenter: parent.verticalCenter
+                cfg: root.cfg
+                fs: root.fs - 1
+                onDone: text => root.named(tab.entry, text)
+                onCancelled: if (tab.editing) root.stopNaming()
             }
             // a dot while unsaved, a cross under the pointer
             Item {
@@ -263,6 +338,8 @@ FocusScope {
                 required property var modelData
                 required property int index
                 readonly property bool selected: row.index === listView.currentIndex
+                readonly property bool editing: root.naming === root.keyOf(row.modelData) && root.page === "list"
+                onEditingChanged: if (row.editing) title.start(row.modelData.title)
                 width: listView.width
                 height: root.rowH
                 HoverHandler { id: hover }
@@ -273,8 +350,22 @@ FocusScope {
                     anchors.right: where.left
                     anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
+                    visible: !row.editing
                     cfg: root.cfg
                     text: row.modelData.title
+                }
+                NameEdit {
+                    id: title
+                    z: 1
+                    visible: row.editing
+                    anchors.left: parent.left
+                    anchors.leftMargin: 8
+                    anchors.right: where.left
+                    anchors.rightMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    cfg: root.cfg
+                    onDone: text => root.named(row.modelData, text)
+                    onCancelled: if (row.editing) root.stopNaming()
                 }
                 PlainLabel {
                     id: where
@@ -286,11 +377,22 @@ FocusScope {
                     cfg: root.cfg
                     fs: root.fs - 2
                     text: row.modelData.uid ? "unsaved"
-                        : Notes.dirOf(row.modelData.path) !== root.store.folder ? root.store.short(Notes.dirOf(row.modelData.path))
+                        : root.store.category === "" && row.modelData.category ? row.modelData.category
+                        : !root.store.inside(row.modelData.path) ? root.store.short(Notes.dirOf(row.modelData.path))
                         : Qt.formatDate(new Date(row.modelData.touched), "d MMM")
                     color: row.modelData.uid ? Theme.accent : Theme.faint
                 }
-                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.openEntry(row.modelData) }
+                MouseArea {
+                    anchors.fill: parent
+                    enabled: !row.editing
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: mouse => {
+                        if (mouse.button === Qt.LeftButton) { root.openEntry(row.modelData); return; }
+                        listView.currentIndex = row.index;
+                        root.askNote(row.modelData, row, mouse.x, mouse.y);
+                    }
+                }
                 IconButton {
                     id: bin
                     objectName: "delete-" + row.modelData.title
@@ -357,7 +459,7 @@ FocusScope {
             readonly property string where: !root.note ? "" : root.note.path ? root.store.short(root.note.path)
                 : root.note.unsaved ? "Not saved yet" : "Ctrl+L lists your notes, F1 for keys"
             text: root.store.message || (root.page === "path" ? "Tab completes, Enter " + (pathBox.placing ? "saves" : "opens")
-                : root.page === "list" ? "Enter opens, Delete deletes" : where)
+                : root.page === "list" ? "Enter opens, F2 renames, Ctrl+M moves, Delete deletes" : where)
             elide: root.store.message ? Text.ElideRight : Text.ElideMiddle
             color: root.store.message ? Theme.bright : Theme.faint
         }
@@ -374,4 +476,6 @@ FocusScope {
             Press { objectName: "vim"; visible: footer.writing; text: "Vim"; on: root.cfg.vim; onClicked: root.toggleVim() }
         }
     }
+
+    PickMenu { id: menu; cfg: root.cfg; onClosed: root.refocus() }
 }

@@ -320,6 +320,7 @@ function _holdsBar(rail) {
 // The shortest a strip can be: its name or face, and room at both ends for the
 // slants, corners and marks of any style, so that another style moves nothing.
 var STRIP_MIN = 40;
+var TEXT_MAX = 16;     // characters of the user's own on it
 function stripLeast(content, thickness) {
     return content > 0 ? Math.max(STRIP_MIN, Math.ceil(content + 2 * (10 + thickness))) : STRIP_MIN;
 }

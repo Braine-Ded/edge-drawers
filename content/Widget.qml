@@ -33,7 +33,7 @@ Item {
         onPageChanged: if (page !== "settings" && root.service) root.service.commit()
         function close() { closer.running = true; }
         readonly property var cfg: root.todo ? root.todo.cfg : ({})
-        readonly property string label: "TODO"
+        readonly property string name: "TODO"
         function set(k, v) { if (root.todo) root.todo.set(k, v); }
         function arrange() { if (root.todo) { root.todo.arrange(); closer.running = true; } }
         function openHub() { if (root.service) { root.service.openHub(); closer.running = true; } }

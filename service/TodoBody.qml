@@ -30,6 +30,7 @@ DrawerBody {
             ["Ctrl+D", "delete the selected task"],
             ["Ctrl+Shift+D", "clear done tasks"],
             ["Ctrl+Z", "undo the last delete or clear"]
-        ]]
+        ]],
+        body.categoryHelp
     ]
 }

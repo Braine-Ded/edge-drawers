@@ -79,12 +79,18 @@ Item {
         if (paths.length === 0) done(true);
         else root.run(["gio", "trash", "--"].concat(paths), done);
     }
-    // what is in a folder: { name, path, size, modified (ms), isDir }
-    function list(dir, done) {
-        root.run(["find", "-L", dir, "-maxdepth", "1", "-mindepth", "1", "-printf", "%y\\t%s\\t%T@\\t%f\\n"], (ok, text) => {
+    // Renames a file or a folder, never over another. How `mv -n` says that it
+    // did not has changed over the years, so the disk is asked.
+    function move(from, to, done) { root.run(["mv", "-n", "-T", "--", from, to], () => done(root.exists(to) && !root.exists(from))); }
+    // only an empty one
+    function rmdir(path, done) { root.run(["rmdir", "--", path], ok => done(ok)); }
+    // what is in a folder, and in its folders down to `depth`: { name, path,
+    // size, modified (ms), isDir }
+    function list(dir, done, depth) {
+        root.run(["find", "-L", dir, "-maxdepth", String(depth || 1), "-mindepth", "1", "-printf", "%y\\t%s\\t%T@\\t%P\\n"], (ok, text) => {
             const base = dir.endsWith("/") ? dir : dir + "/";
             done(text.split("\n").map(l => l.split("\t")).filter(f => f.length === 4)
-                .map(f => ({ isDir: f[0] === "d", size: Number(f[1]), modified: Number(f[2]) * 1000, name: f[3], path: base + f[3] })));
+                .map(f => ({ isDir: f[0] === "d", size: Number(f[1]), modified: Number(f[2]) * 1000, name: f[3].slice(f[3].lastIndexOf("/") + 1), path: base + f[3] })));
         });
     }
 

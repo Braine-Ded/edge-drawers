@@ -6,8 +6,9 @@ QtObject {
     property var changed: ({})
     readonly property var cfg: Object.assign({
         gap: 8, width: 360, height: 0, opacity: 96, fontSize: 13, stripStyle: "tab",
-        hoverThickness: 6, stripLength: 180, strip: true
+        hoverThickness: 6, stripLength: 180, strip: true, stripText: ""
     }, ctl.own, ctl.changed)
+    property string name: "DRAWER"
     property real stripLeast: 40
     property string mode: "key"
     property string page: "main"

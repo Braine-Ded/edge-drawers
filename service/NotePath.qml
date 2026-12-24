@@ -24,7 +24,7 @@ Column {
         const n = box.store.note;
         box.placing = placing;
         box.store.confirmed = "";
-        box.fill(placing && n && n.path ? n.path : box.store.folder + "/");
+        box.fill(placing && n && n.path ? n.path : box.store.dirOf(box.store.category) + "/");
     }
     function take() { field.take(); }
     function fill(path) { field.text = box.store.short(path); box.suggest(); }

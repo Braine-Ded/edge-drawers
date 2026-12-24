@@ -173,6 +173,34 @@ Item {
             type("one"); ctrl(Qt.Key_N); type("two"); vimOn();
             type("yy"); ctrl(Qt.Key_Tab); type("p"); compare(store.note.text, "one\ntwo");
         }
+        // ── names and categories ──
+        function part(name) { const p = findChild(body, name); verify(p, name); return p; }
+        function test_double_click_or_F2_names_a_note() {
+            type("milk"); mouseDoubleClickSequence(part("tab-" + store.current), 20, 10); wait(20); verify(body.busy);
+            type("Shopping"); keyClick(Qt.Key_Return); wait(20); ctrl(Qt.Key_S); compare(store.note.path, "/s/notes/Shopping.md");
+            type("!"); compare(store.note.text, "milk!");             // the keyboard is back
+            keyClick(Qt.Key_F2); wait(20); type("List"); keyClick(Qt.Key_Escape); wait(20); compare(store.note.path, "/s/notes/Shopping.md");
+            keyClick(Qt.Key_F2); wait(20); type("List"); keyClick(Qt.Key_Return); wait(20); compare(store.note.path, "/s/notes/List.md");
+        }
+        function test_F2_in_the_list() {
+            type("first"); ctrl(Qt.Key_S); ctrl(Qt.Key_W); ctrl(Qt.Key_L); keyClick(Qt.Key_F2); wait(20); type("Other"); keyClick(Qt.Key_Return); wait(20);
+            compare(titles(), ["Other"]); compare(body.view.page, "list"); keyClick(Qt.Key_Return); wait(20); compare(store.note.text, "first");
+        }
+        function test_the_menu_on_a_tab() {
+            type("report"); ctrl(Qt.Key_S); mouseClick(part("tab-" + store.current), 20, 10, Qt.RightButton); wait(20);
+            mouseClick(part("pick-New category…")); wait(20); type("Work"); keyClick(Qt.Key_Return); wait(20);
+            compare(store.note.path, "/s/notes/Work/report.md"); compare(store.categories, ["Work"]);
+            ctrl(Qt.Key_M); mouseClick(part("pick-Rename")); wait(20); type("Plan"); keyClick(Qt.Key_Return); wait(20); compare(store.note.path, "/s/notes/Work/Plan.md");
+        }
+        function test_one_with_closed_notes_shows_them() {
+            disk.disk["/s/notes/Work/report.md"] = "r"; store.refresh(); wait(0);
+            keyClick(Qt.Key_2, Qt.ControlModifier); wait(20); compare(store.category, "Work"); compare(body.view.page, "list"); compare(titles(), ["report"]);
+            keyClick(Qt.Key_Return); wait(20); compare(store.note.text, "r");
+            keyClick(Qt.Key_PageUp, Qt.ControlModifier); wait(20); compare(store.category, ""); compare(body.view.page, "note");
+        }
+        function test_a_folder_made_elsewhere_shows_when_it_opens() {
+            body.live = false; disk.disk["/s/notes/Home/a.md"] = "a"; body.live = true; wait(20); verify(part("category-Home").visible);
+        }
         function test_escape_steps_back_then_closes() {
             ctrl(Qt.Key_L); keyClick(Qt.Key_Escape); wait(0);
             compare(body.view.page, "note"); compare(fakeCtl.calls.length, 0);

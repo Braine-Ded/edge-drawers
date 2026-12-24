@@ -40,6 +40,17 @@ def life():
     check("deletes to the trash", g.get("trashed") is True, g)
     check("brings it back", g.get("back") == ["from another app", "newer"], g)
 
+def folders():
+    g = run("folders", folder("folders"))
+    odd = "Büro $(x) 'q'"
+    check("a note moves into a category, its unsaved text with it", g.get("problem") == "" and g.get("placed") == [f"/{odd}/n odd.md", "-n odd", "-n odd, unsaved", False], g)
+    check("a note is renamed, whatever it is called", g.get("renamed") == [f"/{odd}/-rf.md", "-n odd", False], g)
+    check("a category is renamed under an open note", g.get("category") == [["Work"], "/Work/-rf.md", False, True], g)
+    check("a deleted one gives its notes back, and stays while it holds more", g.get("stays", [[]])[0] == ["Work"] and "photo.png" in g["stays"][1] and g["stays"][2:] == ["p", "-n odd", "another"], g)
+    check("and goes when it is empty", g.get("gone") == [[], False], g)
+    check("a move never goes over a file", g.get("over") is False and g.get("whole") == ["-n odd", "another"], g)
+    check("the text is saved where the note is now", g.get("saved") == "-n odd, unsaved", g)
+
 def locked():
     g = run("locked", folder("locked"))
     check("a place that cannot be written keeps the text", g.get("locked") is False and g.get("text") == "x", g)
@@ -62,7 +73,7 @@ def killed(i):
 
 try:
     with ThreadPoolExecutor(3) as pool:
-        for job in [pool.submit(life), pool.submit(locked), pool.submit(full), pool.submit(rebuilt)] + [pool.submit(killed, i) for i in range(5)]:
+        for job in [pool.submit(life), pool.submit(folders), pool.submit(locked), pool.submit(full), pool.submit(rebuilt)] + [pool.submit(killed, i) for i in range(5)]:
             job.result()
 finally:
     shutil.rmtree(work)

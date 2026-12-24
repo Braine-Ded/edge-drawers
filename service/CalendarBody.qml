@@ -17,8 +17,9 @@ DrawerBody {
     settings: [
         { heading: "Calendar" },
         { type: "choice", key: "weekStart", label: "Week starts on", options: [["auto", "Auto"], ["monday", "Monday"], ["sunday", "Sunday"]] },
-        { type: "choice", key: "timeFormat", label: "Clock on the strip", options: [["HH:mm", "14:05"], ["h:mm ap", "2:05 pm"]] },
-        { type: "choice", key: "stripLines", label: "On a side edge", options: [["one", "One line"], ["stacked", "Stacked"]] },
+        { type: "choice", key: "stripShows", label: "On the strip", options: [["time", "Date and time"], ["name", "Text"]] },
+        { type: "choice", key: "timeFormat", label: "Clock on the strip", hidden: body.ctl.cfg.stripShows !== "time", options: [["HH:mm", "14:05"], ["h:mm ap", "2:05 pm"]] },
+        { type: "choice", key: "stripLines", label: "On a side edge", hidden: body.ctl.cfg.stripShows !== "time", options: [["one", "One line"], ["stacked", "Stacked"]] },
         { type: "step", key: "maxRows", label: "Visible events", from: 2, to: 12, step: 1, hidden: body.ctl.cfg.height > 0 }
     ]
     help: [

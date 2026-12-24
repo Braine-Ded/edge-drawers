@@ -16,7 +16,7 @@ DrawerBody {
     }
     settings: [
         { heading: "Tray" },
-        { type: "choice", key: "stripShows", label: "On the strip", options: [["icons", "Icons"], ["name", "Name"]] },
+        { type: "choice", key: "stripShows", label: "On the strip", options: [["icons", "Icons"], ["name", "Text"]] },
         { type: "step", key: "maxRows", label: "Visible rows", from: 3, to: 30, step: 1, hidden: body.ctl.cfg.height > 0 }
     ]
     help: [

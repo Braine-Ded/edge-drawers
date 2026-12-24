@@ -27,6 +27,7 @@ DrawerBody {
             ["Ctrl+S", "save; a dot on the tab means unsaved"],
             ["Ctrl+Shift+S", "save in another place; the note moves there"],
             ["Ctrl+N", "new note"],
+            ["F2, double click its tab", "name it; until then it goes by its first line"],
             ["Ctrl+O", "open a .md or .txt file"],
             ["Ctrl+L", "all notes; Delete there deletes one"],
             ["Ctrl+Shift+D", "delete this note, to the trash"],
@@ -37,6 +38,7 @@ DrawerBody {
             ["Ctrl+Tab", "the next one; with Shift, the one before"],
             ["Ctrl+W, middle click", "close the tab; the note stays"]
         ]],
+        body.categoryHelp,
         ["Vim keys, when on", [
             ["h j k l  w b e  0 ^ $  gg G", "move"],
             ["f F t T  ; ,", "find in the line"],

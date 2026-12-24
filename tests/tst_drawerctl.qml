@@ -12,7 +12,7 @@ Item {
     property int commits: 0
     QtObject {
         id: fakeSvc
-        property var cfg: ({ todo: {} })
+        property var cfg: ({ todo: { openDelay: 120 } })
         property var layout: ({ right: { anchor: "end", items: ["todo"], separators: [24, 24] } })
         function edgeOf() { return "right"; }
         function commit() { top.commits++; }
@@ -35,8 +35,8 @@ Item {
 
         function test_building_saves_nothing_data() {
             return [
-                { tag: "fresh", mode: "", page: "list" },
-                { tag: "rebuilt while open on the list", mode: "pinned", page: "list" },
+                { tag: "fresh", mode: "", page: "main" },
+                { tag: "rebuilt while open on its own page", mode: "pinned", page: "main" },
                 { tag: "rebuilt while open on settings", mode: "key", page: "settings" },
             ];
         }
@@ -51,7 +51,7 @@ Item {
         function test_leaving_settings_saves() {
             const o = host.createObject(top); top.commits = 0;
             o.ctl.page = "settings"; compare(top.commits, 0);
-            o.ctl.page = "list"; compare(top.commits, 1);
+            o.ctl.page = "main"; compare(top.commits, 1);
             o.destroy();
         }
         function test_closing_saves() {
@@ -66,7 +66,7 @@ Item {
             Leader.drawer("todo").mode = "key";
             Leader.drawer("todo").page = "settings";
             const o = host.createObject(top);
-            o.ctl.page = "list"; compare(top.commits, 1);
+            o.ctl.page = "main"; compare(top.commits, 1);
             o.ctl.close(); compare(top.commits, 2);
             o.destroy();
         }

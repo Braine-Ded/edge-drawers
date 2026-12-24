@@ -12,10 +12,7 @@ import "layout.js" as Layout
 // clickable. The window keeps out of space Ryoku's bar and dock reserve,
 // but reaches over a thin rim to the edge of the screen (`rim`).
 //
-// The content is the drawer's `body` component. A body is an Item that takes
-// `live` (the drawer is showing), and offers `busy` (don't close on leave),
-// `focusInput()`, `implicitHeight` (now), `restHeight` (its list page, what
-// the layout uses, so opening settings moves no other drawer) and `maxHeight`.
+// The content is the drawer's `body` component, a DrawerBody.
 PanelWindow {
     id: win
 
@@ -113,7 +110,7 @@ PanelWindow {
     readonly property bool clickOnly: win.strip && win.cfg.stripClick
     // "as long as the drawer": its segment, so strip and drawer line up
     readonly property var stripSpan: Layout.span(win.seg, win.ctl.anchor,
-        win.cfg.stripMatch ? win.seg.len : stripView.named ? Math.max(56, win.cfg.stripLength) : win.cfg.stripLength)
+        win.cfg.stripMatch ? win.seg.len : Math.max(stripView.least, win.cfg.stripLength))
     // without a strip, the hot zone is the drawer's segment, or the whole
     // edge when the drawer has the edge to itself and asks for it
     readonly property bool wholeEdge: win.ctl.count === 1 && win.cfg.hoverLength === "edge"
@@ -126,6 +123,18 @@ PanelWindow {
     onPointerInChanged: {
         if (win.pointerIn) closeTimer.stop();
         else if (win.shown && win.ctl.mode === "hover" && win.cfg.closeOnLeave) closeTimer.restart();
+    }
+    // A click inside keeps a drawer opened by hover until a click elsewhere,
+    // as one opened by a key is from the start. Not before the press that began
+    // it is over.
+    readonly property bool leaving: win.shown && (win.ctl.mode === "key" || (win.ctl.mode === "used" && !press.active))
+    readonly property alias away: away
+    ClickAway {
+        id: away
+        drawer: win
+        area: hold
+        visible: win.leaving
+        onClicked: win.ctl.close()
     }
     onShownChanged: {
         win.reveal = win.shown ? 1 : 0;
@@ -180,6 +189,7 @@ PanelWindow {
             edge: win.edge
             label: win.ctl.label
             showLabel: win.cfg.stripLabel
+            face: win.ctl.face
             thickness: win.cfg.stripThickness
             radius: win.cfg.radius
             hovered: trigHover.hovered
@@ -211,12 +221,6 @@ PanelWindow {
         border.color: win.cfg.accentBorder ? Theme.accent : Theme.hair
 
         HoverHandler { id: panelHover }
-        // a press anywhere inside keeps a hover-opened drawer open
-        PointHandler {
-            acceptedButtons: Qt.LeftButton | Qt.RightButton
-            onActiveChanged: if (active && win.cfg.pinOnClick && win.ctl.mode === "hover") win.ctl.mode = "pinned"
-        }
-
         FocusScope {
             anchors.fill: parent
             anchors.margins: win.pad
@@ -238,6 +242,16 @@ PanelWindow {
                 sourceComponent: win.ctl.body
                 onLoaded: body.item.live = Qt.binding(() => win.shown)
             }
+            }
+        }
+        // A press anywhere inside keeps a hover-opened drawer open. In front of
+        // the content, which keeps presses to itself; this lets them through.
+        Item {
+            anchors.fill: parent
+            PointHandler {
+                id: press
+                acceptedButtons: Qt.AllButtons
+                onActiveChanged: if (active && win.cfg.pinOnClick && win.ctl.mode === "hover") win.ctl.mode = "used"
             }
         }
     }

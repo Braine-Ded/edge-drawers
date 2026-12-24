@@ -12,6 +12,10 @@ import "layout.js" as Layout
 //   cyber    hard diagonal ends, slashes, a circuit line alongside
 //   line     a faint hairline just off the edge; never shows the name
 //   bracket  two corner marks and the name
+//
+// A drawer can give a live `face` in place of its name, such as the time, which
+// shows in every style. It is an Item with `ink` (its colour), `outlined`
+// (nothing solid is behind it) and `vertical`, all set here.
 Item {
     id: strip
 
@@ -24,28 +28,41 @@ Item {
     required property bool hovered
     required property real restOpacity   // 0..1
     property real fade: 1                // 0 once the drawer is out
+    property Component face: null
 
     readonly property bool vertical: Layout.vertical(strip.edge)
-    // what each style is: its view, whether it can show the name, how bright
+    // what each style is: its view, whether it can show the name, whether it is
+    // filled in, how bright
     // it is at rest, and how far it reaches past its body
     readonly property var styles: ({
-        tab: { view: tab, names: true, rest: 1, past: 0 },
-        cyber: { view: cyber, names: true, rest: 1, past: strip.circuitGap + 1 },
+        tab: { view: tab, names: true, solid: true, rest: 1, past: 0 },
+        cyber: { view: cyber, names: true, solid: true, rest: 1, past: strip.circuitGap + 1 },
         // barely there until hovered
-        line: { view: line, names: false, rest: 0.5, past: 0 },
-        bracket: { view: bracket, names: true, rest: 1, past: 0 }
+        line: { view: line, names: false, solid: false, rest: strip.live ? 1 : 0.5, past: 0 },
+        bracket: { view: bracket, names: true, solid: false, rest: 1, past: 0 }
     })
     readonly property var look: strip.styles[strip.style] || strip.styles.tab
-    readonly property bool named: strip.showLabel && strip.look.names
+    readonly property bool live: strip.face !== null
+    readonly property bool named: strip.showLabel && strip.look.names && !strip.live
     readonly property real length: strip.vertical ? strip.height : strip.width
     readonly property real circuitGap: 5
     readonly property real lineGap: 5
     readonly property real lineWeight: Math.max(1, strip.thickness / 3)
     // the solid or bracketed part; the name needs 12 px of its own
-    readonly property real body: strip.style === "line" ? strip.lineGap + strip.lineWeight + 2
+    readonly property real lineBody: strip.lineGap + strip.lineWeight + 2
+    readonly property real body: strip.live ? strip.faceFrom + Math.max(strip.faceDepth + 2, strip.thickness + 12)
+        : strip.style === "line" ? strip.lineBody
         : strip.named ? strip.thickness + 12
         : strip.style === "bracket" ? Math.max(8, strip.thickness) : strip.thickness
     readonly property real depth: strip.body + strip.look.past
+    // a face starts past the line, and its size is along the edge and in from it
+    readonly property real faceFrom: strip.style === "line" ? strip.lineBody : 0
+    readonly property real faceLength: !faceItem.item ? 0 : strip.vertical ? faceItem.item.implicitHeight : faceItem.item.implicitWidth
+    readonly property real faceDepth: !faceItem.item ? 0 : strip.vertical ? faceItem.item.implicitWidth : faceItem.item.implicitHeight
+    // the shortest it can be and still show its name or its face, which keeps
+    // clear of cyber's slanted ends and slashes
+    readonly property real least: strip.live ? strip.faceLength + (strip.style === "cyber" ? 2 * strip.body + 76 : 32)
+        : strip.named ? 56 : 0
 
     property real glow: strip.hovered ? 1 : strip.restOpacity * strip.look.rest
     Behavior on glow { NumberAnimation { duration: 120 } }
@@ -85,6 +102,22 @@ Item {
         anchors.fill: parent
         sourceComponent: strip.look.view
     }
+    Item {
+        // centred on what is left of the body, not on the whole depth
+        readonly property point c: strip.at(strip.length / 2, (strip.faceFrom + strip.body) / 2)
+        x: Math.round(c.x); y: Math.round(c.y)
+        Loader {
+            id: faceItem
+            x: -Math.round(width / 2); y: -Math.round(height / 2)
+            sourceComponent: strip.face
+            onLoaded: {
+                const f = faceItem.item;
+                f.vertical = Qt.binding(() => strip.vertical);
+                f.outlined = Qt.binding(() => !strip.look.solid);
+                f.ink = Qt.binding(() => strip.look.solid ? Theme.cardTop : Theme.accent);
+            }
+        }
+    }
 
     Component {
         id: tab
@@ -111,7 +144,7 @@ Item {
             // the slashes sit before the far end, when the name leaves room
             readonly property real lean: (cy.b - 8) * 0.7
             readonly property real slashAt: cy.len - cy.cut - cy.lean - 17
-            readonly property bool slashed: cy.b >= 12 && cy.slashAt > cy.len / 2 + (strip.named ? 36 : 0)
+            readonly property bool slashed: cy.b >= 12 && cy.slashAt > cy.len / 2 + (strip.live ? strip.faceLength / 2 + 6 : strip.named ? 36 : 0)
             readonly property var slashes: {
                 const out = [], from = cy.slashAt;
                 for (let i = 0; i < 3; i++) out.push(strip.path([[from + i * 7, cy.b - 4], [from + i * 7 + cy.lean, 4]]));

@@ -3,35 +3,31 @@ import QtQuick
 import QtQuick.Controls
 import Ryoku.PluginKit.Singletons
 
-// Every key the todo drawer takes. F1 or Ctrl+/ opens it; so does the `?`
-// button. Up and Down scroll it.
+// The keys and mouse actions of a drawer: its own, then those they all have.
+// F1 or Ctrl+/ opens it; so does the `?` button. Up and Down scroll it.
+//
+// own: [[title, [[keys, what they do], ...]], ...]
 FocusScope {
     id: root
 
     required property var ctl
-    required property var cfg
-    readonly property real fs: root.cfg.fontSize
+    property var own: []
+    readonly property real fs: root.ctl.cfg.fontSize
 
-    readonly property var sections: [
-        ["Tasks", [
-            ["Up / Down, Ctrl+K / Ctrl+J", "select a task"],
-            ["Enter", "add what you typed, or tick the selected task"],
-            ["Ctrl+E", "edit the selected task"],
-            ["Ctrl+D", "delete the selected task"],
-            ["Ctrl+Shift+D", "clear done tasks"],
-            ["Ctrl+Z", "undo the last delete or clear"]
-        ]],
+    readonly property var sections: root.own.concat([
         ["Drawer", [
+            ["Click elsewhere", "close it"],
+            ["The pin", "keep it open"],
             ["F1, Ctrl+/", "these keys"],
             ["Ctrl+,", "settings"],
-            ["Escape", "clear the field, go back, then close"]
+            ["Escape", "go back, then close"]
         ]],
         ["Settings", [
             ["Up / Down, Tab", "move between settings"],
             ["Left / Right", "change the setting"],
-            ["Enter, Space", "flip a switch, or the next choice"]
+            ["Enter, Space", "flip a switch, the next choice, or type"]
         ]]
-    ]
+    ])
 
     Keys.onPressed: event => {
         const step = root.fs * 2;
@@ -41,32 +37,7 @@ FocusScope {
         event.accepted = true;
     }
 
-    Item {
-        id: head
-        width: parent.width
-        height: root.fs * 2
-        Row {
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 8
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "arrow_back"
-                color: backMa.containsMouse ? Theme.accent : Theme.dim
-                font.family: "Material Symbols Rounded"
-                font.pixelSize: root.fs + 5
-                MouseArea { id: backMa; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.ctl.page = "list" }
-            }
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "Keys"
-                color: Theme.bright
-                font.family: Theme.font
-                font.pixelSize: root.fs + 4
-                font.weight: Font.DemiBold
-            }
-        }
-    }
+    PageHeader { id: head; ctl: root.ctl; title: "Keys" }
 
     Flickable {
         id: flick

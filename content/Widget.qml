@@ -6,7 +6,7 @@ import Ryoku.PluginKit.Singletons
 import "../service"
 
 // The centred quick view (`ryoku-shell plugin edge-drawers`): the todo
-// drawer's list and settings, over the same task file.
+// drawer's list, settings and keys, over the same task file.
 Item {
     id: root
 
@@ -29,7 +29,7 @@ Item {
         id: shim
         readonly property string drawerId: "todo"
         property string mode: "key"
-        property string page: "list"
+        property string page: "main"
         onPageChanged: if (page !== "settings" && root.service) root.service.commit()
         function close() { closer.running = true; }
         readonly property var cfg: root.todo ? root.todo.cfg : ({})
@@ -46,7 +46,7 @@ Item {
     implicitHeight: !root.ready ? 200 : Math.min(560, views.item ? views.item.implicitHeight : 200)
 
     onActiveChanged: {
-        if (active) { shim.page = "list"; focusTimer.restart(); }
+        if (active) { shim.page = "main"; focusTimer.restart(); }
         else if (root.service) root.service.commit();
     }
     Timer { id: focusTimer; interval: 80; onTriggered: if (views.item) views.item.focusInput() }

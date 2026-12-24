@@ -1,2 +1,2 @@
 import QtQuick
-QtObject { property Item item; default property list<QtObject> regions }
+QtObject { property Item item; property int intersection; default property list<QtObject> regions }

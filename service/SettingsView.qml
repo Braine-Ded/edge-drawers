@@ -6,32 +6,67 @@ import Ryoku.PluginKit.Singletons
 // A drawer's settings page. Every control goes through the drawer's DrawerCtl,
 // which writes plugins.json with ryoku-plugins-place. Where the drawer sits is
 // set in the Arrange view, and what all drawers share in Ryoku Hub.
+//
+// A page is a list of rows, the ones every drawer has and then its `own`:
+//   { heading }
+//   { key, label, type, ... }   changes the drawer's setting `key`
+//     step     from, to, step, suffix
+//     choice   options: [[value, label], ...]
+//     toggle
+//     text     placeholder; check(text) says what is wrong with it, or ""
+//   { label, type: "action", run }
+// Any row can be `hidden` and have a `note`. Rows are kept by number, so hide
+// one rather than leave it out.
 FocusScope {
     id: root
 
     required property var ctl
-    required property var cfg
+    property var own: []
+    readonly property var cfg: root.ctl.cfg
     readonly property real fs: root.cfg.fontSize
-    // the drawer's own sections
-    readonly property bool isTodo: root.ctl.drawerId === "todo"
-    readonly property bool isSystem: root.ctl.drawerId === "system"
 
-    function resetAll() { root.ctl.resetSettings(); }
+    readonly property var common: [
+        { heading: "All drawers" },
+        { type: "action", label: "Arrange drawers…", run: () => root.ctl.arrange() },
+        { type: "action", label: "Strip style, opening and closing…", run: () => root.ctl.openHub() },
+
+        { heading: "Look" },
+        { type: "step", key: "gap", label: "Gap from screen edge", from: 0, to: 48, step: 2, suffix: " px" },
+        { type: "step", key: "width", label: "Width", from: 260, to: 720, step: 20, suffix: " px" },
+        { type: "step", key: "radius", label: "Corner roundness", from: 0, to: 40, step: 2, suffix: " px" },
+        { type: "step", key: "opacity", label: "Opacity", from: 40, to: 100, step: 5, suffix: "%" },
+        { type: "step", key: "fontSize", label: "Text size", from: 10, to: 20, step: 1, suffix: " px" },
+        { type: "toggle", key: "accentBorder", label: "Accent border" },
+
+        { heading: root.cfg.strip ? "Edge strip" : "Hover zone" },
+        { type: "toggle", key: "stripMatch", label: "Strip as long as the drawer", hidden: !root.cfg.strip },
+        { type: "step", key: "stripLength", label: "Strip length", from: 40, to: 400, step: 20, suffix: " px", hidden: !root.cfg.strip || root.cfg.stripMatch },
+        { type: "step", key: "hoverThickness", label: "Hover zone depth", from: 1, to: 40, step: 1, suffix: " px", hidden: root.cfg.strip },
+        { type: "choice", key: "hoverLength", label: "Hover zone length", options: [["drawer", "Drawer length"], ["edge", "Whole edge (alone)"]], hidden: root.cfg.strip }
+    ]
+    readonly property var rows: root.common.concat(root.own)
 
     implicitHeight: head.height + 8 + body.implicitHeight
 
     // ── keyboard ──
     // Up/Down or Tab move between the visible settings, Left/Right change
-    // one, Enter or Space flips a switch or steps a choice
+    // one, Enter or Space flips a switch, steps a choice or types in a text
     property Item current: null
-    function controls() { return body.children.filter(c => c.kbd === true && c.visible); }
+    function controls() {
+        const out = [];
+        for (let i = 0; i < list.count; i++) {
+            const slot = list.itemAt(i);
+            if (slot && slot.visible && slot.item.kbd === true) out.push(slot.item);
+        }
+        return out;
+    }
     function moveBy(d) {
         const list = root.controls();
         if (list.length === 0) return;
         const at = list.indexOf(root.current);
         root.current = list[at < 0 ? (d > 0 ? 0 : list.length - 1) : Math.max(0, Math.min(list.length - 1, at + d))];
         // keep it in view
-        const y = root.current.y, h = root.current.height;
+        const slot = root.current.parent.parent, y = slot.y, h = slot.height;
         if (y < flick.contentY) flick.contentY = y;
         else if (y + h > flick.contentY + flick.height) flick.contentY = y + h - flick.height;
     }
@@ -55,7 +90,10 @@ FocusScope {
     }
 
     // ── controls ──
+    // each takes its `row`; those that change a setting show its `value`
     component Heading: Text {
+        required property var row
+        text: row.heading
         topPadding: 10
         color: Theme.accent
         font.family: Theme.font
@@ -72,22 +110,17 @@ FocusScope {
     }
     component Stepper: Item {
         id: st
-        property string label: ""
-        property int value: 0
-        property int from: 0
-        property int to: 100
-        property int step: 1
-        property string suffix: ""
-        signal pick(int v)
+        required property var row
+        readonly property real value: root.valueOf(st.row)
         readonly property bool kbd: true
-        function nudge(d) { st.pick(Math.max(st.from, Math.min(st.to, st.value + d * st.step))); }
+        function nudge(d) { root.ctl.set(st.row.key, Math.max(st.row.from, Math.min(st.row.to, st.value + d * st.row.step))); }
         function activate() { st.nudge(1); }
         width: parent ? parent.width : 0
         height: root.fs * 2.4
         Mark { visible: root.current === st }
-        RowLabel { anchors.left: parent.left; anchors.leftMargin: 6; anchors.verticalCenter: parent.verticalCenter; text: st.label; width: parent.width - ctl.width - 14 }
+        RowLabel { anchors.left: parent.left; anchors.leftMargin: 6; anchors.verticalCenter: parent.verticalCenter; text: st.row.label; width: parent.width - cells.width - 14 }
         Row {
-            id: ctl
+            id: cells
             anchors.right: parent.right
             anchors.rightMargin: 4
             anchors.verticalCenter: parent.verticalCenter
@@ -106,7 +139,7 @@ FocusScope {
                     border.color: Theme.hair
                     Text {
                         anchors.centerIn: parent
-                        text: cell.index === 1 ? (st.value + st.suffix) : cell.modelData
+                        text: cell.index === 1 ? (st.value + (st.row.suffix || "")) : cell.modelData
                         color: cell.index === 1 ? Theme.bright : Theme.dim
                         font.family: cell.index === 1 ? Theme.font : "Material Symbols Rounded"
                         font.pixelSize: cell.index === 1 ? root.fs : root.fs + 3
@@ -117,10 +150,7 @@ FocusScope {
                         enabled: cell.index !== 1
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            const d = cell.index === 0 ? -st.step : st.step;
-                            st.pick(Math.max(st.from, Math.min(st.to, st.value + d)));
-                        }
+                        onClicked: st.nudge(cell.index === 0 ? -1 : 1)
                     }
                 }
             }
@@ -128,19 +158,19 @@ FocusScope {
     }
     component Choice: Item {
         id: ch
-        property string label: ""
-        property string value: ""
-        property var options: []   // [[value, label], ...]
-        signal pick(string v)
+        required property var row
+        readonly property var value: root.valueOf(ch.row)
+        readonly property var options: ch.row.options
         readonly property bool kbd: true
         readonly property int at: ch.options.findIndex(o => o[0] === ch.value)
+        function pick(v) { root.ctl.set(ch.row.key, v); }
         function nudge(d) { const i = Math.max(0, Math.min(ch.options.length - 1, ch.at + d)); if (i !== ch.at) ch.pick(ch.options[i][0]); }
         function activate() { ch.pick(ch.options[(ch.at + 1) % ch.options.length][0]); }
         width: parent ? parent.width : 0
         height: root.fs * 2.4 + (wrap ? root.fs * 2.2 : 0)
         readonly property bool wrap: chips.implicitWidth > ch.width * 0.62
         Mark { visible: root.current === ch }
-        RowLabel { anchors.left: parent.left; anchors.leftMargin: 6; y: (root.fs * 2.4 - height) / 2; text: ch.label }
+        RowLabel { anchors.left: parent.left; anchors.leftMargin: 6; y: (root.fs * 2.4 - height) / 2; text: ch.row.label }
         Row {
             id: chips
             anchors.right: parent.right
@@ -181,30 +211,29 @@ FocusScope {
     // a row that does something: Enter, Space or a click
     component Action: Item {
         id: ac
-        property string label: ""
-        signal activated()
+        required property var row
         readonly property bool kbd: true
         function nudge(d) {}
-        function activate() { ac.activated(); }
+        function activate() { ac.row.run(); }
         width: parent ? parent.width : 0
         height: root.fs * 2.4
         Mark { visible: root.current === ac }
-        RowLabel { anchors.left: parent.left; anchors.leftMargin: 6; anchors.verticalCenter: parent.verticalCenter; text: ac.label; color: Theme.accent }
-        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ac.activated() }
+        RowLabel { anchors.left: parent.left; anchors.leftMargin: 6; anchors.verticalCenter: parent.verticalCenter; text: ac.row.label; color: Theme.accent }
+        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ac.activate() }
     }
 
     component Toggle: Item {
         id: tg
-        property string label: ""
-        property bool value: false
-        signal pick(bool v)
+        required property var row
+        readonly property bool value: root.valueOf(tg.row) === true
+        function pick(v) { root.ctl.set(tg.row.key, v); }
         readonly property bool kbd: true
         function nudge(d) { if ((d > 0) !== tg.value) tg.pick(d > 0); }
         function activate() { tg.pick(!tg.value); }
         width: parent ? parent.width : 0
         height: root.fs * 2.4
         Mark { visible: root.current === tg }
-        RowLabel { anchors.left: parent.left; anchors.leftMargin: 6; anchors.verticalCenter: parent.verticalCenter; text: tg.label; width: parent.width - sw.width - 14 }
+        RowLabel { anchors.left: parent.left; anchors.leftMargin: 6; anchors.verticalCenter: parent.verticalCenter; text: tg.row.label; width: parent.width - sw.width - 14 }
         Rectangle {
             id: sw
             anchors.right: parent.right
@@ -233,40 +262,60 @@ FocusScope {
         }
     }
 
-    // ── header ──
-    Item {
-        id: head
-        width: parent.width
-        height: root.fs * 2
-        Row {
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 8
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "arrow_back"
-                color: backMa.containsMouse ? Theme.accent : Theme.dim
-                font.family: "Material Symbols Rounded"
-                font.pixelSize: root.fs + 5
-                MouseArea { id: backMa; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.ctl.page = "list" }
+    // Enter keeps what is typed, unless the row's check refuses it; leaving the
+    // field any other way brings back what was there
+    component Entry: Item {
+        id: en
+        required property var row
+        readonly property string value: root.valueOf(en.row)
+        property string problem: ""
+        readonly property bool kbd: true
+        function nudge(d) {}
+        function activate() { field.take(); field.selectAll(); }
+        onValueChanged: field.text = en.value
+        width: parent ? parent.width : 0
+        height: root.fs * 5.1 + (wrong.visible ? wrong.height : 0)
+        Mark { visible: root.current === en }
+        RowLabel { x: 6; y: (root.fs * 2.4 - height) / 2; text: en.row.label }
+        Field {
+            id: field
+            x: 6; y: root.fs * 2.2
+            width: parent.width - 12
+            cfg: root.cfg
+            text: en.value
+            placeholder: en.row.placeholder || ""
+            onAccepted: {
+                const typed = field.text.trim();
+                en.problem = en.row.check ? en.row.check(typed) : "";
+                if (en.problem !== "") return;
+                root.ctl.set(en.row.key, typed);
+                root.forceActiveFocus();
             }
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "Settings"
-                color: Theme.bright
-                font.family: Theme.font
-                font.pixelSize: root.fs + 4
-                font.weight: Font.DemiBold
-            }
+            onActiveChanged: if (!field.active) { field.text = en.value; en.problem = ""; }
+            onKey: event => { if (event.key === Qt.Key_Escape) { root.forceActiveFocus(); event.accepted = true; } }
         }
+        RowLabel {
+            id: wrong
+            x: 6; y: root.fs * 5
+            visible: en.problem !== ""
+            text: en.problem
+            color: Theme.accent
+            font.pixelSize: root.fs - 2
+        }
+    }
+    function valueOf(row) { return root.cfg[row.key]; }
+
+    PageHeader {
+        id: head
+        ctl: root.ctl
+        title: "Settings"
         Text {
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
+            objectName: "reset"
             text: "Reset"
             color: resetMa.containsMouse ? Theme.accent : Theme.dim
             font.family: Theme.font
             font.pixelSize: root.fs - 1
-            MouseArea { id: resetMa; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.resetAll() }
+            MouseArea { id: resetMa; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.ctl.resetSettings() }
         }
     }
 
@@ -286,40 +335,41 @@ FocusScope {
             id: body
             width: flick.width - 6
 
-            Heading { text: "All drawers" }
-            Action { label: "Arrange drawers…"; onActivated: root.ctl.arrange() }
-            Action { label: "Strip style, opening and closing…"; onActivated: root.ctl.openHub() }
-
-            Heading { text: "Look" }
-            Stepper { label: "Gap from screen edge"; value: root.cfg.gap; from: 0; to: 48; step: 2; suffix: " px"; onPick: v => root.ctl.set("gap", v) }
-            Stepper { label: "Width"; value: root.cfg.width; from: 260; to: 720; step: 20; suffix: " px"; onPick: v => root.ctl.set("width", v) }
-            Stepper { visible: root.isTodo; label: "Visible rows"; value: root.cfg.maxRows || 0; from: 3; to: 30; step: 1; onPick: v => root.ctl.set("maxRows", v) }
-            Stepper { label: "Corner roundness"; value: root.cfg.radius; from: 0; to: 40; step: 2; suffix: " px"; onPick: v => root.ctl.set("radius", v) }
-            Stepper { label: "Opacity"; value: root.cfg.opacity; from: 40; to: 100; step: 5; suffix: "%"; onPick: v => root.ctl.set("opacity", v) }
-            Stepper { label: "Text size"; value: root.cfg.fontSize; from: 10; to: 20; step: 1; suffix: " px"; onPick: v => root.ctl.set("fontSize", v) }
-            Toggle { label: "Accent border"; value: root.cfg.accentBorder; onPick: v => root.ctl.set("accentBorder", v) }
-
-            Heading { text: root.cfg.strip ? "Edge strip" : "Hover zone" }
-            Toggle { visible: root.cfg.strip; label: "Strip as long as the drawer"; value: root.cfg.stripMatch; onPick: v => root.ctl.set("stripMatch", v) }
-            Stepper { visible: root.cfg.strip && !root.cfg.stripMatch; label: "Strip length"; value: root.cfg.stripLength; from: 40; to: 400; step: 20; suffix: " px"; onPick: v => root.ctl.set("stripLength", v) }
-            Stepper { visible: !root.cfg.strip; label: "Hover zone depth"; value: root.cfg.hoverThickness; from: 1; to: 40; step: 1; suffix: " px"; onPick: v => root.ctl.set("hoverThickness", v) }
-            Choice { visible: !root.cfg.strip; label: "Hover zone length"; value: root.cfg.hoverLength; options: [["drawer", "Drawer length"], ["edge", "Whole edge (alone)"]]; onPick: v => root.ctl.set("hoverLength", v) }
-
-            Heading { visible: root.isTodo; text: "Tasks" }
-            Choice { visible: root.isTodo; label: "Order"; value: root.isTodo ? root.cfg.sort : ""; options: [["open-first", "Open first"], ["newest", "Newest"], ["oldest", "Oldest"]]; onPick: v => root.ctl.set("sort", v) }
-            Toggle { visible: root.isTodo; label: "Hide done tasks"; value: root.isTodo ? root.cfg.hideDone : false; onPick: v => root.ctl.set("hideDone", v) }
-            Toggle { visible: root.isTodo; label: "Show when added"; value: root.isTodo ? root.cfg.showDates : false; onPick: v => root.ctl.set("showDates", v) }
-            Choice { visible: root.isTodo; label: "Date format"; value: root.isTodo ? root.cfg.dateFormat : ""; options: [["relative", "2h"], ["d MMM", "14 Dec"], ["dd/MM", "14/12"], ["ddd d MMM", "Mon 14 Dec"]]; onPick: v => root.ctl.set("dateFormat", v) }
-            Toggle { visible: root.isTodo; label: "Confirm before clearing done"; value: root.isTodo ? root.cfg.confirmClear : false; onPick: v => root.ctl.set("confirmClear", v) }
-
-            Heading { visible: root.isSystem; text: "Rows" }
-            Toggle { visible: root.isSystem; label: "CPU"; value: !!root.cfg.showCpu; onPick: v => root.ctl.set("showCpu", v) }
-            Toggle { visible: root.isSystem; label: "GPU (when there is one)"; value: !!root.cfg.showGpu; onPick: v => root.ctl.set("showGpu", v) }
-            Toggle { visible: root.isSystem; label: "Memory"; value: !!root.cfg.showMem; onPick: v => root.ctl.set("showMem", v) }
-            Toggle { visible: root.isSystem; label: "Disks"; value: !!root.cfg.showDisks; onPick: v => root.ctl.set("showDisks", v) }
-            Toggle { visible: root.isSystem; label: "Network"; value: !!root.cfg.showNet; onPick: v => root.ctl.set("showNet", v) }
-            Toggle { visible: root.isSystem; label: "Battery (when there is one)"; value: !!root.cfg.showBattery; onPick: v => root.ctl.set("showBattery", v) }
-            Toggle { visible: root.isSystem; label: "Top processes"; value: !!root.cfg.showTop; onPick: v => root.ctl.set("showTop", v) }
+            Repeater {
+                id: list
+                model: root.rows.length
+                delegate: Column {
+                    id: slot
+                    required property int index
+                    readonly property var row: root.rows[slot.index]
+                    readonly property Item item: loader.item
+                    objectName: "set-" + (slot.row.key || slot.row.label || slot.row.heading)
+                    visible: !slot.row.hidden
+                    width: body.width
+                    Loader {
+                        id: loader
+                        width: parent.width
+                        sourceComponent: slot.row.heading ? heading
+                            : ({ action: action, step: step, choice: choice, toggle: toggle, text: text })[slot.row.type]
+                    }
+                    Component { id: heading; Heading { row: slot.row } }
+                    Component { id: action; Action { row: slot.row } }
+                    Component { id: step; Stepper { row: slot.row } }
+                    Component { id: choice; Choice { row: slot.row } }
+                    Component { id: toggle; Toggle { row: slot.row } }
+                    Component { id: text; Entry { row: slot.row } }
+                    RowLabel {
+                        leftPadding: 6
+                        bottomPadding: 4
+                        width: parent.width
+                        visible: !!slot.row.note
+                        text: slot.row.note || ""
+                        wrapMode: Text.Wrap
+                        color: Theme.faint
+                        font.pixelSize: root.fs - 2
+                    }
+                }
+            }
 
             Item { width: 1; height: 8 }
         }

@@ -5,12 +5,21 @@ QtObject {
     property bool watchChanges
     property bool atomicWrites
     property bool printErrors
+    property bool preload
+    property bool blockLoading
+    property bool blockWrites
+    signal saved()
+    function waitForJob() {}
     signal loaded()
     signal loadFailed(int error)
     signal saveFailed(int error)
     signal fileChanged()
     function text() { return Fake.files[view.path] || ""; }
-    function reload() { if (view.path in Fake.files) view.loaded(); }
+    function reload() {
+        if (view.path in Fake.files) view.loaded();
+        else if (view.path !== "") view.loadFailed(FileViewError.FileNotFound);
+    }
+    onPathChanged: view.reload()
     function setText(t) { Fake.files[view.path] = t; }
-    Component.onCompleted: { Fake.views.push(view); view.reload(); }
+    Component.onCompleted: Fake.views.push(view)
 }

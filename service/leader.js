@@ -5,11 +5,11 @@
 var owner = null;
 // survives the service being rebuilt (Ryoku rebuilds plugin services when
 // plugins.json changes): each drawer's open state, unsaved setting edits, the
-// todo list's notice and its undo history, and the hardware the system
-// drawer found
-var state = { drawers: {}, pending: {}, notice: "", undo: [], sysShape: null };
+// todo list's notice, what can be undone in the task and event lists, and the
+// hardware the system drawer found
+var state = { drawers: {}, pending: {}, notice: "", undo: [], undoEvents: [], sysShape: null };
 function drawer(id) {
-    if (!state.drawers[id]) state.drawers[id] = { mode: "", page: "list", openScreen: "" };
+    if (!state.drawers[id]) state.drawers[id] = { mode: "", page: "main", openScreen: "" };
     return state.drawers[id];
 }
 function claim(o) {

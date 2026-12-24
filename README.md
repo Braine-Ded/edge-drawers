@@ -7,12 +7,19 @@ drawer on any of the four edges, in any order, or turn it off, in the
 strips and how they open and close, is in **Ryoku Hub > Add-ons > Edge
 drawers**. The rest is in each drawer's own settings (the gear).
 
-There are two drawers: a todo list and a system monitor.
-By default both sit on the right edge, the system drawer above the todo list.
+There are four drawers: a todo list, a system monitor, a calendar and notes. By default the system drawer and the todo list sit on the right edge
+and the others are off.
 
-The todo list: hover its stretch of the screen edge to
-peek, click inside to keep it open, and it slides away when you leave (all of
-that is configurable).
+They all work the same way. Hover a drawer's stretch of the screen edge to
+peek, and it slides away when you leave. Click inside and it stays until you
+click somewhere else; the pin keeps it until you say so. `?` lists the drawer's
+keys and mouse actions, and the gear its own settings.
+
+| Key | Does, in every drawer |
+| --- | --- |
+| F1 or Ctrl+/ | show the drawer's keys |
+| Ctrl+, | settings: Up/Down or Tab move, Left/Right change, Enter or Space flip or type |
+| Escape | go back from settings or keys, then close the drawer |
 
 ## Todo drawer
 
@@ -29,9 +36,7 @@ that is configurable).
   | Ctrl+D | delete the selected task |
   | Ctrl+Shift+D | clear done tasks (asks again if "Confirm before clearing" is on) |
   | Ctrl+Z | undo the last delete or clear (up to 20, until the shell restarts) |
-  | F1 or Ctrl+/ | show these keys (also the `?` button) |
-  | Ctrl+, | settings: Up/Down or Tab move, Left/Right change, Enter or Space flip |
-  | Escape | clear the field, go back from settings or keys, then close the drawer |
+  | Escape | clear the field, then close the drawer |
 
 - If the task file is ever damaged, it is copied to a dated
   `todos.corrupt-*.json` beside it before anything is written, and the drawer
@@ -54,7 +59,36 @@ graphs of the last 60 seconds.
   reports usage). Intel integrated graphics have no row: reading their usage
   needs root. Each row can be turned off in the drawer's settings.
 - CPU figures, the processes' included, are shares of the whole machine.
-- Read-only: Escape closes it, Ctrl+, opens its settings.
+- Read-only.
+
+## Calendar drawer
+
+A month, the events of the chosen day, and a field to add one. Its strip shows
+the date and the time.
+
+- The arrows choose a day, Page Up/Down or the wheel change the month, Home goes
+  back to today.
+- Type `14:00 dentist`, `14:00-15:00 dentist`, or just `dentist` for all day, and
+  press Enter. Ctrl+J / Ctrl+K select an event, Ctrl+D deletes it and Ctrl+Z
+  brings it back.
+- The events are this drawer's own; they are not shared with any other calendar.
+
+## Notes drawer
+
+Notes in tabs, each a `.md` or `.txt` file of its own.
+
+- Only Ctrl+S writes a note's file, named after its first line. What you type
+  goes to a draft within two seconds, so neither closing the drawer nor a crash
+  loses it. A dot on the tab means unsaved.
+- New notes go to the plugin's own folder, or to the one you choose in the gear.
+  Ctrl+Shift+S keeps one somewhere else, and Ctrl+O opens any `.md` or `.txt` file.
+- Ctrl+L lists every note. Deleting moves a note to the trash, and Ctrl+Z
+  brings it back.
+- A file another program changed is never written over: yours is saved beside
+  it as "(mine)".
+- Ctrl+R shows the note as Markdown.
+- Vim keys are off until you turn them on with "Vim" or in the gear. They are an
+  imitation of the everyday ones, not vim itself.
 
 ## Layout
 
@@ -95,11 +129,12 @@ These are in Ryoku Hub > Add-ons > Edge drawers and apply to every drawer.
   | --- | --- |
   | Tab | solid and rounded, with the drawer's name |
   | Cyber | hard diagonal ends, slashes, a thin circuit line alongside |
-  | Line | a faint line just off the edge that brightens on hover; no name |
+  | Line | a faint line just off the edge that brightens on hover; no name, but the date shows |
   | Bracket | only two corner marks and the name |
 
 - Also there: names on or off, thickness, opacity until hovered, the open and
-  close delays, and whether a click inside keeps a drawer open.
+  close delays, and whether a click inside keeps a drawer open until a click
+  elsewhere.
 - "Open", under "Arrange drawers", opens the Arrange view. It may stay lit
   until you reopen the page; it works all the same.
 - The Hub also shows a placement map for this plugin. Ryoku shows it for every
@@ -114,6 +149,8 @@ Ryoku Hub > Keybinds:
 
     qs -c shell ipc call edgeDrawers toggle todo
     qs -c shell ipc call edgeDrawers toggle system
+    qs -c shell ipc call edgeDrawers toggle calendar
+    qs -c shell ipc call edgeDrawers toggle notes
 
 The same target takes `open`, `close`, `settings` and `state`, each with the
 drawer's name, and `arrange`.
@@ -148,21 +185,35 @@ The plugin's framePopout placement is the centred quick view.
   only when the GPU is already awake. It also runs once when the shell loads,
   to learn which hardware there is, so the drawer's size on the edge is known
   before it first opens.
-- Runs `mkdir -p` once for its state folder, `cp` to back up a damaged task
-  file, `ryoku-plugins-place edge-drawers settings <json>` to save settings,
+- Runs `mkdir -p` once for its state folder, `cp` to back up a damaged file of
+  its own, `ryoku-plugins-place edge-drawers settings <json>` to save settings,
   `ryoku-shell plugin edge-drawers` to close the centred view, and
   `ryoku-shell hub open addons` when you ask for the shared settings.
 - Runs Ryoku's own `quickshell/plugins/discover.sh` (read-only) at start and when
   its settings change, to see where the quick view is placed, and
   `ryoku-plugins-place edge-drawers framePopout center center` if it was moved.
-- Reads and writes `$XDG_STATE_HOME/ryoku/plugins/edge-drawers/todos.json`
-  (a JSON array of `{ id, text, done, created }`).
+- Reads and writes, in `$XDG_STATE_HOME/ryoku/plugins/edge-drawers/`: `todos.json`
+  (an array of `{ id, text, done, created }`), `events.json` (an array of `{ id, date,
+  time, endTime, text }`), `notes.json`
+  (the open tabs), `drafts/` and `notes/`.
+- Outside that folder it writes only notes, only where you put them: in the
+  folder chosen in the gear, with Ctrl+Shift+S, or by saving a file you opened.
+- While the notes drawer is on an edge, runs `mkdir -p` for its folders, `find` to
+  list notes and folders, `rm` on its own drafts, and `gio trash` when you delete or
+  move a note.
 - No network access, no privileged commands.
+
+## Adding a drawer
+
+Its content is a `DrawerBody` (`service/DrawerBody.qml`): the drawer's own page,
+its settings and its keys as data. `service/Main.qml` gets a `DrawerCtl` for it and
+its defaults. The header, settings, help, strip, window, layout and saving are
+shared and need nothing more.
 
 ## Tests
 
-`tests/` holds tests for the edge layout, the settings logic, the system
-readings (with a real snapshot in `tests/fixtures/`), and what opens and
-closes a drawer. Run them all with `tests/run`, or name files:
+`tests/run` runs everything offscreen, or only the files named:
 `tests/run tst_drawer.qml`. Quickshell's types are stand-ins (`tests/stubs`).
-They are left out of `git archive`, so an install from an export skips them.
+`tests/run-disk` checks the notes on a real disk: a full one, being killed while
+typing, the trash. `tests/run-vim` compares the vim keys with vim itself. They are
+left out of `git archive`, so an install from an export skips them.

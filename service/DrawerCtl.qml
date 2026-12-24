@@ -11,6 +11,7 @@ QtObject {
     required property string drawerId
     required property string label       // on the edge strip
     required property Component body     // the drawer's content (see Drawer.qml)
+    property Component face: null        // what its strip shows instead of the name (see Strip.qml)
 
     readonly property var cfg: ctl.svc.cfg[ctl.drawerId]
     // where it sits: its edge ("" = off), that edge's anchor, and how many
@@ -29,16 +30,17 @@ QtObject {
     }
     function commit() { ctl.svc.commit(); }
 
-    // its height at rest (its list, not its settings page), as its window
+    // its height at rest (its own page, not its settings), as its window
     // reports it
     property real restH: 200
     // its length along an edge: its height on the left and right, its width
     // on the top and bottom
     function length(edge) { return Layout.vertical(edge) ? ctl.restH : ctl.cfg.width; }
 
-    // "" closed | hover | pinned | key
+    // "" closed | hover: until the pointer leaves | used: clicked in, until a
+    // click elsewhere | key: the same, with the keyboard | pinned: until told
     property string mode: Leader.drawer(ctl.drawerId).mode
-    property string page: Leader.drawer(ctl.drawerId).page   // list | settings
+    property string page: Leader.drawer(ctl.drawerId).page   // main | settings | help
     property string openScreen: Leader.drawer(ctl.drawerId).openScreen
     // save on closing and on leaving settings, never while being built: the
     // bindings above settle during construction, before Ryoku sets pluginApi
@@ -65,7 +67,7 @@ QtObject {
     }
     function close() {
         ctl.mode = "";
-        ctl.page = "list";
+        ctl.page = "main";
     }
     function toggle() {
         if (ctl.isOpen) ctl.close();

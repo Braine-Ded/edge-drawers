@@ -32,6 +32,7 @@ Item {
         property string edge: "right"
         property string anchor: "end"
         property int count: 1
+        property Component face: null
         property string drawerId: "todo"
         property string label: "TODO"
         property real restH
@@ -49,7 +50,21 @@ Item {
                 property real maxHeight: 172
                 implicitHeight: 172
                 function focusInput() {}
+                // keeps presses to itself, as buttons and fields do
+                MouseArea { width: parent.width; height: 60; hoverEnabled: true }
             }
+        }
+    }
+    // a live face, 40 px long, as a drawer may have
+    Component {
+        id: clock
+        Item {
+            id: face
+            property color ink
+            property bool outlined
+            property bool vertical
+            implicitWidth: face.vertical ? 16 : 40
+            implicitHeight: face.vertical ? 40 : 16
         }
     }
     Component { id: drawer; Drawer { ctl: fakeCtl; svc: fakeSvc; modelData: ({ name: "TEST-1" }) } }
@@ -61,6 +76,7 @@ Item {
 
         function start(edge, cfg) {
             fakeCtl.mode = "";
+            fakeCtl.face = null;
             fakeCtl.edge = edge;
             fakeCtl.cfg = Object.assign({}, top.settings, cfg);
             win = drawer.createObject(null);
@@ -266,6 +282,60 @@ Item {
             point("right", 500, 10); wait(60);
             compare(fakeCtl.mode, "");
             point("right", 500, 3);
+            tryCompare(fakeCtl, "mode", "hover", 1000);
+        }
+
+        // ── using a drawer, and leaving it ──
+        function click(edge, along, off) { const p = at(edge, along, off); mouseClick(win.contentItem, p.x, p.y); }
+        // `off` 20 is on the content, which keeps the press; 100 is beside it
+        function test_a_click_inside_keeps_it_until_a_click_elsewhere_data() {
+            const out = [];
+            for (const edge of ["top", "right", "bottom", "left"]) for (const off of [60, 150]) out.push({ tag: edge + " " + off, edge: edge, off: off });
+            return out;
+        }
+        function test_a_click_inside_keeps_it_until_a_click_elsewhere(data) {
+            start(data.edge, {});
+            point(data.edge, 500, 1);
+            tryCompare(fakeCtl, "mode", "hover", 1000);
+            wait(300);
+            compare(win.away.visible, false);
+            click(data.edge, 450, data.off);
+            compare(fakeCtl.mode, "used");
+            point(data.edge, 100, 0); wait(60);
+            compare(fakeCtl.mode, "used");
+            tryCompare(win.away, "visible", true);
+            // the unseen window leaves the drawer free
+            const h = win.away.hole;
+            compare(Math.round(win.vertical ? h.height : h.width), 200);
+            verify(win.away.width > 0);
+            mouseClick(win.away.contentItem, 5, 5);
+            compare(fakeCtl.mode, "");
+            tryCompare(win.away, "visible", false);
+        }
+        function test_a_click_elsewhere_data() {
+            return [{ tag: "opened by a key", mode: "key", away: true }, { tag: "pinned", mode: "pinned", away: false }, { tag: "only hovered", mode: "hover", away: false }];
+        }
+        function test_a_click_elsewhere(data) {
+            start("right", { closeOnLeave: false });
+            fakeCtl.open("TEST-1", data.mode); wait(50);
+            compare(win.away.visible, data.away);
+        }
+        function test_told_not_to_keep_it_a_click_changes_nothing() {
+            start("right", { pinOnClick: false });
+            point("right", 500, 1);
+            tryCompare(fakeCtl, "mode", "hover", 1000);
+            wait(300); click("right", 450, 150);
+            compare(fakeCtl.mode, "hover");
+        }
+
+        // ── live faces ──
+        function test_a_live_face_makes_a_short_strip_long_enough() {
+            start("right", { stripMatch: false, stripLength: 40, stripStyle: "line" });
+            fakeCtl.face = clock; wait(30);
+            // held to the end of 400 to 600: its 40 px and 16 px on either side
+            point("right", 520, 1); wait(60);
+            compare(fakeCtl.mode, "");
+            point("right", 532, 1);
             tryCompare(fakeCtl, "mode", "hover", 1000);
         }
     }

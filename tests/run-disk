@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""NoteStore with Quickshell's real file code, in a throwaway folder: saving,
+changes by another app, the trash, a full disk, and being killed while typing."""
+from concurrent.futures import ThreadPoolExecutor
+import json, os, re, shutil, subprocess, sys, tempfile, time, random
+
+here = os.path.dirname(os.path.abspath(__file__))
+work = tempfile.mkdtemp(prefix="notes-test-", dir=os.path.expanduser("~/.cache"))
+shutil.copy(here + "/disk/shell.qml", work)
+shutil.copytree(here + "/../service", work + "/service")
+failed = 0
+
+def check(what, ok, more=""):
+    global failed
+    failed += not ok
+    print("PASS" if ok else "FAIL", what, "" if ok else more)
+
+def start(act, dir, wrap=()):
+    env = {**os.environ, "DIR": dir, "ACT": act, "QT_QPA_PLATFORM": "offscreen", "XDG_DATA_HOME": dir + "/data"}
+    return subprocess.Popen([*wrap, "qs", "-p", work], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+def run(act, dir, wrap=()):
+    p = start(act, dir, wrap)
+    try: text = p.communicate(timeout=15)[0]
+    except subprocess.TimeoutExpired: p.kill(); text = p.communicate()[0]
+    got = {k: json.loads(v) for k, v in re.findall(r"OUT (\w+)=(.*?)(?:\x1b\[0m)?$", text, re.M)}
+    if not got: print(text)
+    return got
+
+def folder(name):
+    os.makedirs(f"{work}/{name}/data")
+    return f"{work}/{name}"
+
+def life():
+    g = run("life", folder("life"))
+    check("saves under the first line", g.get("saved") and g["path"].endswith("/notes/Café plan.md") and not g["unsaved"], g)
+    check("tells a missing file from one that is there", g.get("missing") is False and g.get("there") is True, g)
+    check("follows a change by another app", g.get("followed") == "from another app", g)
+    check("lists it", g.get("listed") == ["Café plan"], g)
+    check("deletes to the trash", g.get("trashed") is True, g)
+    check("brings it back", g.get("back") == ["from another app", "newer"], g)
+
+def locked():
+    g = run("locked", folder("locked"))
+    check("a place that cannot be written keeps the text", g.get("locked") is False and g.get("text") == "x", g)
+
+def rebuilt():
+    g = run("rebuild", folder("rebuild"))
+    check("rebuilt while typing: nothing is lost", g.get("kept") is True, g)
+
+def full():
+    d = folder("full")
+    g = run("full", d, ["unshare", "-rm", "sh", "-c", f'mount -t tmpfs -o size=1m none "{d}" && exec "$@"', "sh"])
+    check("a full disk: the old file is whole and the text kept", g.get("small") is True and g.get("big") is False and g.get("file") == "small" and g.get("unsaved") is True, g)
+    check("a full disk is told", "backed up" in g.get("message", "") or "Could not save" in g.get("message", ""), g)
+
+def killed(i):
+    d = folder(f"kill{i}"); p = start("endless", d)
+    time.sleep(3.2 + random.random()); p.kill(); p.wait()
+    g = run("show", d)
+    check("killed while typing: the text is whole", g.get("whole") is True, g)
+
+try:
+    with ThreadPoolExecutor(3) as pool:
+        for job in [pool.submit(life), pool.submit(locked), pool.submit(full), pool.submit(rebuilt)] + [pool.submit(killed, i) for i in range(5)]:
+            job.result()
+finally:
+    shutil.rmtree(work)
+sys.exit(bool(failed))

@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import Ryoku.PluginKit.Singletons
-import "tasks.js" as Tasks
+import "list.js" as List
 
 // The task list: header (settings, pin, close), the add field, the tasks and a
 // footer. The field keeps the keyboard: Enter adds what is typed, or ticks the
@@ -13,17 +13,17 @@ Item {
     id: root
 
     required property var ctl
-    required property var cfg
     required property var todos
     property bool live: false
 
+    readonly property var cfg: root.ctl.cfg
     readonly property real fs: root.cfg.fontSize
     readonly property real rowH: Math.round(root.fs * 2.5)
-    readonly property bool busy: input.text.length > 0 || editingCount > 0
+    readonly property bool busy: field.text.length > 0 || editingCount > 0
     property int editingCount: 0
     property int tick: 0
 
-    function focusInput() { input.forceActiveFocus(); }
+    function focusInput() { field.take(); }
 
     // ── selection ──
     // by id, so it stays on its task when the list changes elsewhere
@@ -34,7 +34,7 @@ Item {
         root.selectedId = index >= 0 && index < root.ordered.length ? root.ordered[index].id : "";
         if (root.selectedIndex >= 0) listView.positionViewAtIndex(root.selectedIndex, ListView.Contain);
     }
-    function move(delta) { root.select(Tasks.step(root.selectedIndex, delta, root.ordered.length)); }
+    function move(delta) { root.select(List.step(root.selectedIndex, delta, root.ordered.length)); }
     // acts on the selected task, then selects whatever now sits in its row
     function act(change) {
         const at = root.selectedIndex;
@@ -64,7 +64,8 @@ Item {
         else if (event.key === Qt.Key_Up || (ctrl && event.key === Qt.Key_K)) root.move(-1);
         else if (ctrl && event.key === Qt.Key_E) root.editSelected();
         else if (ctrl && event.key === Qt.Key_D) root.removed(root.act(id => root.todos.remove(id)));
-        else if (ctrl && event.key === Qt.Key_Z && input.text.length === 0) { if (root.todos.undo()) root.undoHint = false; }
+        else if (ctrl && event.key === Qt.Key_Z && field.text.length === 0) { if (root.todos.undo()) root.undoHint = false; }
+        else if (event.key === Qt.Key_Escape && field.text.length > 0) field.text = "";
         else return;
         event.accepted = true;
     }
@@ -98,156 +99,44 @@ Item {
     implicitHeight: header.height + 8 + (notice.visible ? notice.height + 8 : 0) + field.height + 8
         + Math.max(1, Math.min(root.ordered.length, root.cfg.maxRows)) * root.rowH
         + 6 + footer.height
-    // at 5 rows: the least the settings and help pages get
-    function heightFor(rows) { return header.height + 8 + field.height + 8 + rows * root.rowH + 6 + footer.height; }
-    readonly property real minPageHeight: root.heightFor(5)
-    readonly property real maxHeight: root.heightFor(root.cfg.maxRows)
-
-    component IconButton: Text {
-        id: ib
-        property string tip: ""
-        property bool on: false
-        signal clicked()
-        font.family: "Material Symbols Rounded"
-        font.pixelSize: root.fs + 5
-        color: ma.containsMouse || ib.on ? Theme.accent : Theme.dim
-        MouseArea {
-            id: ma
-            anchors.fill: parent
-            anchors.margins: -4
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: ib.clicked()
-        }
-    }
+    readonly property real restHeight: root.implicitHeight
+    readonly property real maxHeight: header.height + 8 + field.height + 8 + root.cfg.maxRows * root.rowH + 6 + footer.height
 
     Column {
         anchors.fill: parent
         spacing: 8
 
-        Item {
+        DrawerHeader {
             id: header
-            width: parent.width
-            height: root.fs * 2
+            ctl: root.ctl
+            title: "Todo"
             Text {
-                anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Todo"
-                color: Theme.bright
-                font.family: Theme.font
-                font.pixelSize: root.fs + 4
-                font.weight: Font.DemiBold
-            }
-            Row {
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 12
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: (root.todos ? root.todos.openCount : 0) + " open"
-                    color: Theme.dim
-                    font.family: Theme.font
-                    font.pixelSize: root.fs - 1
-                }
-                IconButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "help"
-                    onClicked: root.ctl.page = "help"
-                }
-                IconButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "settings"
-                    onClicked: root.ctl.page = "settings"
-                }
-                IconButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "push_pin"
-                    on: root.ctl.mode === "pinned" || root.ctl.mode === "key"
-                    onClicked: root.ctl.mode = (on ? "hover" : "pinned")
-                }
-                IconButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "close"
-                    onClicked: root.ctl.close()
-                }
-            }
-        }
-
-        Rectangle {
-            id: notice
-            width: parent.width
-            height: noticeText.implicitHeight + 16
-            visible: noticeText.text.length > 0
-            radius: Math.min(root.cfg.radius, 10)
-            color: Theme.tileBg
-            border.width: 1
-            border.color: Theme.accent
-            Text {
-                id: noticeText
-                anchors.left: parent.left
-                anchors.leftMargin: 10
-                anchors.right: noticeClose.left
-                anchors.rightMargin: 8
-                anchors.verticalCenter: parent.verticalCenter
-                text: root.todos ? root.todos.notice : ""
-                wrapMode: Text.Wrap
-                color: Theme.bright
+                text: (root.todos ? root.todos.openCount : 0) + " open"
+                color: Theme.dim
                 font.family: Theme.font
                 font.pixelSize: root.fs - 1
             }
-            IconButton {
-                id: noticeClose
-                anchors.right: parent.right
-                anchors.rightMargin: 8
-                anchors.verticalCenter: parent.verticalCenter
-                text: "close"
-                onClicked: root.todos.dismissNotice()
-            }
         }
 
-        Rectangle {
+        Notice {
+            id: notice
+            cfg: root.cfg
+            text: root.todos ? root.todos.notice : ""
+            onDismissed: root.todos.dismissNotice()
+        }
+
+        Field {
             id: field
             width: parent.width
-            height: root.fs * 2.7
-            radius: Math.min(root.cfg.radius, height / 2)
-            color: Theme.tileBg
-            border.width: 1
-            border.color: input.activeFocus ? Theme.accent : Theme.hair
-            Text {
-                id: plus
-                anchors.left: parent.left
-                anchors.leftMargin: 10
-                anchors.verticalCenter: parent.verticalCenter
-                text: "add"
-                color: Theme.accent
-                font.family: "Material Symbols Rounded"
-                font.pixelSize: root.fs + 5
+            cfg: root.cfg
+            icon: "add"
+            placeholder: "Add a task and press Enter"
+            onAccepted: {
+                if (field.text.trim().length > 0) { if (root.todos.add(field.text)) field.text = ""; }
+                else root.act(id => root.todos.toggle(id));
             }
-            TextField {
-                id: input
-                anchors.left: plus.right
-                anchors.leftMargin: 6
-                anchors.right: parent.right
-                anchors.rightMargin: 10
-                anchors.verticalCenter: parent.verticalCenter
-                background: null
-                padding: 0
-                placeholderText: "Add a task and press Enter"
-                placeholderTextColor: Theme.faint
-                color: Theme.bright
-                selectionColor: Theme.accent
-                font.family: Theme.font
-                font.pixelSize: root.fs
-                onAccepted: {
-                    if (text.trim().length > 0) { if (root.todos.add(text)) text = ""; }
-                    else root.act(id => root.todos.toggle(id));
-                }
-                Keys.onPressed: event => root.handleKey(event)
-                Keys.onEscapePressed: event => {
-                    if (text.length > 0) { text = ""; event.accepted = true; }
-                    else event.accepted = false;
-                }
-            }
+            onKey: event => root.handleKey(event)
         }
 
         ListView {
@@ -286,15 +175,7 @@ Item {
 
                 HoverHandler { id: hover }
 
-                Rectangle {
-                    anchors.fill: parent
-                    anchors.topMargin: 2
-                    anchors.bottomMargin: 2
-                    radius: Math.min(root.cfg.radius, 10)
-                    color: hover.hovered || row.selected ? Theme.sheen : "transparent"
-                    border.width: row.selected ? 1 : 0
-                    border.color: Theme.accent
-                }
+                RowPlate { cfg: root.cfg; hovered: hover.hovered; selected: row.selected }
 
                 Text {
                     id: check

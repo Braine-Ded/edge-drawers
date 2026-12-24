@@ -14,8 +14,14 @@ status=0
 pids=()
 if [ $# -eq 0 ]; then set -- "$copy"/tests/tst_*.qml; fi
 for t in "$@"; do
-	timeout 60 /usr/lib/qt6/bin/qmltestrunner -import "$copy/tests/stubs" -input "$copy/tests/$(basename "$t")" &
-	pids+=($!)
+	t="$(basename "$t")"
+	# the drawer's window waits on real timers, so its tests run side by side
+	only=("")
+	[ "$t" != tst_drawer.qml ] || mapfile -t only < <(grep -oP 'function \Ktest_\w+(?<!_data)(?=\()' "$copy/tests/$t" | sed 's/^/Drawer::/')
+	for f in "${only[@]}"; do
+		timeout 60 /usr/lib/qt6/bin/qmltestrunner -import "$copy/tests/stubs" -input "$copy/tests/$t" ${f:+"$f"} &
+		pids+=($!)
+	done
 done
 for p in "${pids[@]}"; do wait "$p" || status=1; done
 exit $status

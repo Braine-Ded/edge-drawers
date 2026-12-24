@@ -32,7 +32,7 @@ Item {
         svc: svc
         drawerId: "todo"
         label: "TODO"
-        body: Component { TodoBody { ctl: todoCtl; todos: store } }
+        body: Component { TodoBody { ctl: todoCtl; todos: tasks } }
     }
     DrawerCtl {
         id: systemCtl
@@ -41,9 +41,29 @@ Item {
         label: "SYSTEM"
         body: Component { SystemBody { ctl: systemCtl } }
     }
-    readonly property var drawers: [systemCtl, todoCtl]
+    DrawerCtl {
+        id: calendarCtl
+        svc: svc
+        drawerId: "calendar"
+        label: "CALENDAR"
+        face: Component { DateFace { now: clock.date; timeFormat: calendarCtl.cfg.timeFormat } }
+        body: Component { CalendarBody { ctl: calendarCtl; events: calendarEvents; now: clock.date } }
+    }
+    DrawerCtl {
+        id: notesCtl
+        svc: svc
+        drawerId: "notes"
+        label: "NOTES"
+        body: Component { NotesBody { ctl: notesCtl; store: notes } }
+    }
+    readonly property var drawers: [systemCtl, todoCtl, calendarCtl, notesCtl]
 
     // ── settings ──
+    // what every drawer has of its own
+    readonly property var look: ({
+        gap: 8, width: 360, radius: 16, opacity: 96, fontSize: 13, accentBorder: false,
+        hoverThickness: 6, hoverLength: "drawer", stripMatch: true, stripLength: 120
+    })
     readonly property var defaults: ({
         // the first layout. A drawer added later stays out of it, so it
         // starts off for everyone.
@@ -55,16 +75,15 @@ Item {
             arrangeNow: ""
         },
         drawers: {
-            todo: {
-                gap: 8, width: 360, maxRows: 10, radius: 16, opacity: 96, fontSize: 13, accentBorder: false,
-                hoverThickness: 6, hoverLength: "drawer", stripMatch: true, stripLength: 120,
-                sort: "open-first", hideDone: false, showDates: true, dateFormat: "relative", confirmClear: false
-            },
-            system: {
-                gap: 8, width: 340, radius: 16, opacity: 96, fontSize: 13, accentBorder: false,
-                hoverThickness: 6, hoverLength: "drawer", stripMatch: true, stripLength: 120,
+            todo: Object.assign({}, svc.look, {
+                maxRows: 10, sort: "open-first", hideDone: false, showDates: true, dateFormat: "relative", confirmClear: false
+            }),
+            system: Object.assign({}, svc.look, {
+                width: 340,
                 showCpu: true, showGpu: true, showMem: true, showDisks: true, showNet: true, showBattery: true, showTop: true
-            }
+            }),
+            calendar: Object.assign({}, svc.look, { weekStart: "auto", timeFormat: "HH:mm", maxRows: 3 }),
+            notes: Object.assign({}, svc.look, { width: 420, noteHeight: 440, folder: "", vim: false, vimEscape: "" })
         }
     })
     readonly property var stored: (svc.pluginApi && svc.pluginApi.pluginSettings) ? svc.pluginApi.pluginSettings : ({})
@@ -209,9 +228,21 @@ Item {
         command: ["ryoku-plugins-place", "edge-drawers", "framePopout", "center", "center"]
     }
 
-    // ── tasks ──
-    Store { id: store; lead: svc.isLeader }
-    readonly property alias todos: store
+    // ── what the drawers keep ──
+    readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/ryoku/plugins/edge-drawers"
+    TaskStore { id: tasks; dir: svc.stateDir; lead: svc.isLeader }
+    readonly property alias todos: tasks
+    EventStore { id: calendarEvents; dir: svc.stateDir; lead: svc.isLeader }
+    NoteFiles { id: noteFiles }
+    NoteStore {
+        id: notes
+        on: svc.isLeader && notesCtl.isOn
+        files: noteFiles
+        home: Quickshell.env("HOME")
+        stateDir: svc.stateDir
+        chosen: notesCtl.cfg.folder
+    }
+    SystemClock { id: clock; precision: SystemClock.Minutes; enabled: calendarCtl.isOn }
 
     // ── open state ──
     function drawer(name) { return svc.drawers.find(d => d.drawerId === name) || null; }

@@ -18,6 +18,7 @@ Item {
         function commit() { top.commits++; }
         function closeKeyed() {}
         function focusedScreenName() { return ""; }
+        readonly property var drawers: []
         function set() {}
     }
     Component { id: blank; Item {} }

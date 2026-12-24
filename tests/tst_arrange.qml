@@ -14,14 +14,10 @@ Item {
         id: fake
         required property string drawerId
         readonly property string label: fake.drawerId.toUpperCase()
-        readonly property real stripLeast: 0
-        property var strip: ({})            // its strip settings, when changed
-        readonly property var cfg: Object.assign({ strip: true, stripMatch: true, stripLength: 120 }, fake.strip)
-        readonly property string anchor: {
-            const e = fakeSvc.layout ? Layout.edgeOf(fakeSvc.layout, fake.drawerId) : "";
-            return e ? Layout.holdsTo(fakeSvc.layout[e], fake.drawerId) : "end";
-        }
-        function sizeStrip(px, len) { fake.strip = Object.assign({}, fake.strip, Layout.stripSettings(px, 0, len)); }
+        readonly property real stripLeast: 40
+        property real own: 0                // its strip's length, once changed
+        readonly property var cfg: ({})
+        function set(key, value) { fake.own = value; }
     }
     FakeDrawer { id: drawerA; drawerId: "a" }
     FakeDrawer { id: drawerB; drawerId: "b" }
@@ -33,16 +29,16 @@ Item {
         readonly property var drawers: [drawerA, drawerB, drawerC]
         function drawer(id) { return fakeSvc.drawers.find(d => d.drawerId === id); }
         function setLayout(l) { fakeSvc.layout = Layout.normalize(l, ["a", "b", "c"]); }
-        function size(edge) { return Layout.vertical(edge) ? fakeSvc.sizes.side : fakeSvc.sizes.flat; }
+        function size(edge, id) { return fakeSvc.drawer(id).own || (Layout.vertical(edge) ? fakeSvc.sizes.side : fakeSvc.sizes.flat); }
         function segmentsOn(edge, length) {
             const e = fakeSvc.layout[edge];
-            return Layout.segments(e, e.items.map(() => fakeSvc.size(edge)), length);
+            return Layout.segments(e, e.items.map(id => fakeSvc.size(edge, id)), length);
         }
         function fit(w, h) {
             const f = { length: {}, sizes: {} };
             for (const e of Layout.EDGES) {
                 f.length[e] = Layout.vertical(e) ? h : w;
-                f.sizes[e] = { a: fakeSvc.size(e), b: fakeSvc.size(e), c: fakeSvc.size(e) };
+                f.sizes[e] = { a: fakeSvc.size(e, "a"), b: fakeSvc.size(e, "b"), c: fakeSvc.size(e, "c") };
             }
             return f;
         }
@@ -58,15 +54,13 @@ Item {
         function edge(anchor, items, separators) { return { anchor: anchor, items: items, separators: separators }; }
         function start(edges) {
             fakeSvc.ended = 0;
-            for (const d of fakeSvc.drawers) d.strip = {};
+            for (const d of fakeSvc.drawers) d.own = 0;
             fakeSvc.sizes = { side: 100, flat: 200 };
             fakeSvc.setLayout(edges);
             win = viewC.createObject(null);
             win.visible = true;
             waitForRendering(win.contentItem);
         }
-        // by its very end, which with strips on is for changing their length
-        function noStrips() { for (const d of fakeSvc.drawers) d.strip = { strip: false }; wait(0); }
         function cleanup() { if (win) win.destroy(); win = null; wait(0); }
         function at(e) {
             const s = fakeSvc.segmentsOn(e, Layout.vertical(e) ? 1080 : 1920);
@@ -85,42 +79,39 @@ Item {
         readonly property var three: ({ right: edge("end", ["a", "b", "c"], [24, 100, 100, 180]) })
 
         // ── a strip's length ──
-        function strip(id) { const r = findChild(findChild(win.contentItem, "drawer:" + id), "strip"); return [r.x, r.y, r.width, r.height].map(Math.round); }
-        function test_the_free_end_of_a_strip_can_be_dragged_data() {
-            // a 200 long drawer; taken at the end that is not at the anchor
+        function test_either_end_can_be_dragged_data() {
+            // b is 600-700, with a up to 500 and c from 800
             return [
-                { tag: "end", edge: "right", anchor: "end", x: 1890, y: 5, by: 60, len: 140, box: [0, 60, 56, 140] },
-                { tag: "start", edge: "right", anchor: "start", x: 1890, y: 195, by: -60, len: 140, box: [0, 0, 56, 140] },
-                { tag: "center, both ways", edge: "right", anchor: "center", x: 1890, y: 5, by: 30, len: 140, box: [0, 30, 56, 140] },
-                { tag: "along the top", edge: "top", anchor: "end", x: 5, y: 20, by: 60, len: 140, box: [60, 0, 140, 56] },
-                { tag: "not shorter than 40", edge: "right", anchor: "end", x: 1890, y: 5, by: 190, len: 40, box: [0, 160, 56, 40] },
+                { tag: "its start", y: 605, to: 555, at: "a400 b550 c800", len: 150 },
+                { tag: "its end", y: 695, to: 735, at: "a400 b600 c800", len: 140 },
+                { tag: "shorter", y: 605, to: 635, at: "a400 b630 c800", len: 70 },
+                { tag: "it stops at its neighbour", y: 605, to: 100, at: "a400 b500 c800", len: 200 },
+                { tag: "and at 40 px", y: 695, to: 300, at: "a400 b600 c800", len: 40 },
             ];
         }
-        function test_the_free_end_of_a_strip_can_be_dragged(data) {
-            const layout = {}; layout[data.edge] = edge(data.anchor, ["a"], [100, 100]); start(layout);
-            fakeSvc.sizes = { side: 200, flat: 200 }; wait(20);
-            const r = rect("a"), flat = data.edge === "top", x = flat ? r[0] + data.x : data.x, y = flat ? data.y : r[1] + data.y, before = at(data.edge);
-            drag(x, y, flat ? x + data.by : x, flat ? y : y + data.by, Qt.LeftButton);
-            compare(drawerA.strip, { stripMatch: false, stripLength: data.len }); compare(strip("a"), data.box);
-            compare(at(data.edge), before);    // the drawer itself stays
+        function test_either_end_can_be_dragged(data) {
+            start(three); drag(1890, data.y, 1890, data.to, Qt.LeftButton);
+            compare(at("right"), data.at); compare(drawerB.own, data.len); compare(rect("b")[3], data.len);
+            compare(drawerA.own, 0); compare(drawerC.own, 0);
         }
-        function test_a_strip_dragged_as_long_as_its_drawer_follows_it_again() {
-            start({ right: edge("end", ["a"], [100, 100]) });
-            drawerA.strip = { stripMatch: false, stripLength: 50 }; wait(20);
-            const r = rect("a"); compare(strip("a"), [0, 50, 56, 50]);
-            drag(1890, r[1] + 55, 1890, r[1] - 40, Qt.LeftButton);
-            compare(drawerA.cfg.stripMatch, true);
+        function test_there_and_back_in_one_drag_changes_nothing() {
+            start(three); press(1890, 605); go(1890, 605, 1890, 100, Qt.LeftButton); go(1890, 100, 1890, 605, Qt.LeftButton); release(1890, 605);
+            compare(at("right"), "a400 b600 c800"); compare(drawerB.own, 100);
         }
-        function test_plus_and_minus_change_the_selected_strip() {
-            start({ right: edge("end", ["a"], [100, 100]) });
-            keyClick(Qt.Key_Minus); compare(drawerA.cfg.stripLength, 92);
-            keyClick(Qt.Key_Minus, Qt.ControlModifier); compare(drawerA.cfg.stripLength, 91);
-            keyClick(Qt.Key_Plus); compare(drawerA.cfg.stripLength, 99);
+        function test_alone_it_can_take_the_whole_edge() {
+            start({ top: edge("center", ["a"], [24, 24]) });
+            drag(1055, 20, 1919, 20, Qt.LeftButton); compare(at("top"), "a0"); compare(drawerA.own, 1920);
         }
-        function test_without_strips_there_are_no_ends() {
+        function test_plus_and_minus_change_the_selected_one() {
             start({ right: edge("end", ["a"], [100, 100]) });
-            drawerA.strip = { strip: false }; wait(20);
-            verify(!findChild(findChild(win.contentItem, "drawer:a"), "strip-start").visible);
+            keyClick(Qt.Key_Minus); compare(drawerA.own, 92);
+            keyClick(Qt.Key_Minus, Qt.ControlModifier); compare(drawerA.own, 91);
+            keyClick(Qt.Key_Plus); compare(drawerA.own, 99);
+        }
+        // with no space left at one end, the other
+        function test_plus_grows_where_there_is_space() {
+            start({ right: Object.assign(edge("end", ["a"], [0, 100]), { stretches: 1 }) }); compare(at("right"), "a0");
+            keyClick(Qt.Key_Plus); compare(drawerA.own, 108); compare(at("right"), "a0");
         }
 
         // ── along its edge, like a browser tab ──
@@ -144,12 +135,12 @@ Item {
         }
         // wherever it is grabbed, the drawer decides, not the pointer
         function test_swap_does_not_depend_on_where_it_is_grabbed() {
-            for (const grab of [5, 50, 95]) {
-                start(three); noStrips();
+            for (const grab of [15, 50, 85]) {
+                start(three);
                 drag(1890, 600 + grab, 1890, 600 + grab + 150, Qt.LeftButton);
                 compare(at("right"), "a400 b700 c800");
                 cleanup();
-                start(three); noStrips();
+                start(three);
                 drag(1890, 600 + grab, 1890, 600 + grab + 160, Qt.LeftButton);
                 compare(fakeSvc.layout.right.items, ["a", "c", "b"]);
                 cleanup();
@@ -314,13 +305,12 @@ Item {
                 { tag: "end, neighbour near it", b: 24, x: 1910, at: ["b", "c"], c: 1720 },
                 { tag: "end, neighbour at it", b: 0, x: 1910, at: ["b", "c"], c: 1720 },
                 { tag: "start, neighbour at it", b: 1720, x: 5, at: ["c", "b"], c: 0 },
-                { tag: "end, grabbed by its first px", b: 0, x: 1910, at: ["b", "c"], c: 1720, grab: 502 },
-                { tag: "start, grabbed by its last px", b: 1720, x: 5, at: ["c", "b"], c: 0, grab: 598 },
+                { tag: "end, grabbed near its start", b: 0, x: 1910, at: ["b", "c"], c: 1720, grab: 513 },
+                { tag: "start, grabbed near its end", b: 1720, x: 5, at: ["c", "b"], c: 0, grab: 587 },
             ];
         }
         function test_from_another_edge_to_the_very_end(data) {
             start({ right: edge("end", ["c"], [24, 480]), top: edge("end", ["b"], [24, data.b]) });
-            noStrips();
             const y = data.grab || 550;
             press(1890, y, Qt.LeftButton);
             go(1890, y, 960, 200, Qt.LeftButton);

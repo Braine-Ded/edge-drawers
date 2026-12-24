@@ -10,11 +10,11 @@ Item {
 
     readonly property var settings: ({
         width: 300, gap: 8, opacity: 96,
-        hoverThickness: 6, hoverLength: "drawer", openDelay: 0, closeOnLeave: true, closeDelay: 0, pinOnClick: true,
+        hoverThickness: 6, openDelay: 0, closeOnLeave: true, closeDelay: 0, pinOnClick: true,
         strip: true, stripStyle: "tab", stripClick: false, stripLabel: true, stripThickness: 6,
-        stripMatch: true, stripLength: 120, stripOpacity: 70
+        stripLength: 200, stripOpacity: 70
     })
-    // the drawer's stretch of a 1000 px edge
+    // its strip's stretch of a 1000 px edge
     readonly property var segment: ({ pos: 400, len: 200 })
 
     QtObject {
@@ -24,25 +24,35 @@ Item {
         property int asked: 0
         function askReserved() { fakeSvc.asked++; }
         function rimOn(screen, edge) { return fakeSvc.rims[edge] || 0; }
-        function segmentsOn() { return { todo: top.segment }; }
+        property var reserved: null
+        function reservedOn(screen) { return fakeSvc.reserved; }
+        property var places: ({ todo: top.segment })
+        readonly property var drawers: [fakeCtl]
+        property var closed: []          // whom closeInUse was told to spare
+        function closeInUse(except) { fakeSvc.closed.push(except); if (except !== "todo" && fakeCtl.inUse) fakeCtl.close(); }
+        function segmentsOn() { return fakeSvc.places; }
     }
     QtObject {
         id: fakeCtl
         property var cfg: top.settings
         property string edge: "right"
-        property string anchor: "end"
-        property int count: 1
         property Component face: null
         property string drawerId: "todo"
         property string label: "TODO"
-        property real restH
         property real stripLeast
         property string mode: ""
         property string openScreen: ""
+        readonly property bool isOn: true
+        readonly property bool inUse: mode === "key" || mode === "used"
+        property real zoneDepth
         readonly property bool isOpen: mode !== ""
         function open(s, how) { openScreen = s; mode = how; }
-        function close() { mode = ""; }
-        function length() { return 200; }
+        function close() { mode = ""; place = null; }
+        property var place: null
+        property bool covered: false
+        property bool covers: false
+        property int fronts: 0
+        function toFront() { fronts++; }
         property Component body: Component {
             Item {
                 property bool live: false
@@ -69,7 +79,7 @@ Item {
             implicitHeight: face.vertical ? 40 : 16
         }
     }
-    Component { id: drawer; Drawer { ctl: fakeCtl; svc: fakeSvc; modelData: ({ name: "TEST-1" }) } }
+    Component { id: drawer; Drawer { ctl: fakeCtl; svc: fakeSvc; modelData: ({ name: "TEST-1", width: 1000, height: 1000 }) } }
 
     TestCase {
         name: "Drawer"
@@ -77,7 +87,7 @@ Item {
         property var win: null
 
         function start(edge, cfg) {
-            fakeCtl.mode = "";
+            fakeCtl.close();
             fakeCtl.face = null;
             fakeCtl.edge = edge;
             fakeCtl.cfg = Object.assign({}, top.settings, cfg);
@@ -85,7 +95,7 @@ Item {
             waitForRendering(win.contentItem);
             mouseMove(win.contentItem, win.width / 2, win.height / 2);
         }
-        function cleanup() { fakeSvc.rims = {}; if (win) win.destroy(); win = null; }
+        function cleanup() { fakeSvc.rims = {}; fakeSvc.reserved = null; fakeSvc.places = { todo: top.segment }; fakeCtl.covered = fakeCtl.covers = false; fakeCtl.fronts = 0; if (win) win.destroy(); win = null; }
 
         // the point `along` the edge, `off` px in from it
         function at(edge, along, off) {
@@ -225,23 +235,15 @@ Item {
         function test_zone_is_as_deep_as_the_style_data() {
             return [
                 { tag: "cyber: out to its circuit line", style: "cyber", inside: 21, outside: 26 },
-                { tag: "line: thin, though names are on", style: "line", inside: 7, outside: 12 },
+                { tag: "line: out to the name", style: "line", inside: 21, outside: 26 },
+                { tag: "line without names: thin", style: "line", inside: 7, outside: 12, bare: true },
             ];
         }
         function test_zone_is_as_deep_as_the_style(data) {
-            start("right", { stripStyle: data.style, stripLabel: true, stripThickness: 6 });
+            start("right", { stripStyle: data.style, stripLabel: !data.bare, stripThickness: 6 });
             point("right", 500, data.outside); wait(60);
             compare(fakeCtl.mode, "");
             point("right", 500, data.inside);
-            tryCompare(fakeCtl, "mode", "hover", 1000);
-        }
-
-        // names need 56 px, but Line never shows them
-        function test_short_line_strip_keeps_its_length() {
-            start("right", { stripStyle: "line", stripLabel: true, stripMatch: false, stripLength: 40 });
-            point("right", 552, 1); wait(60);
-            compare(fakeCtl.mode, "");
-            point("right", 565, 1);
             tryCompare(fakeCtl, "mode", "hover", 1000);
         }
 
@@ -308,7 +310,7 @@ Item {
             tryCompare(win.away, "visible", true);
             // the unseen window leaves the drawer free
             const h = win.away.hole;
-            compare(Math.round(win.vertical ? h.height : h.width), 200);
+            compare(Math.round(win.vertical ? h.height : h.width), win.vertical ? 200 : 300);
             verify(win.away.width > 0);
             mouseClick(win.away.contentItem, 5, 5);
             compare(fakeCtl.mode, "");
@@ -330,15 +332,75 @@ Item {
             compare(fakeCtl.mode, "hover");
         }
 
-        // ── live faces ──
-        function test_a_live_face_makes_a_short_strip_long_enough() {
-            start("right", { stripMatch: false, stripLength: 40, stripStyle: "line" });
-            fakeCtl.face = clock; wait(30);
-            // held to the end of 400 to 600: its 40 px and 16 px on either side
-            point("right", 520, 1); wait(60);
-            compare(fakeCtl.mode, "");
-            point("right", 532, 1);
-            tryCompare(fakeCtl, "mode", "hover", 1000);
+        // ── the shortest strip ──
+        // the same in every style, so that another style moves nothing
+        function test_the_shortest_strip_fits_what_is_on_it() {
+            const least = {};
+            for (const style of ["tab", "cyber", "line", "bracket"]) {
+                start("right", { stripStyle: style, stripLabel: false }); wait(20);
+                const bare = fakeCtl.stripLeast; fakeCtl.face = clock; wait(20);
+                const face = fakeCtl.stripLeast; cleanup();
+                start("right", { stripStyle: style }); wait(20);
+                least[style] = [bare, face, fakeCtl.stripLeast]; cleanup();
+            }
+            compare(least.tab.slice(0, 2), [40, 72]);        // 40 px of face, and 16 at each end
+            verify(least.tab[2] > 40);
+            for (const style in least) compare(least[style], least.tab, style);
+        }
+
+        // ── a drawer larger than its strip ──
+        function test_it_opens_at_the_middle_of_its_strip_data() {
+            return [
+                { tag: "side edge", edge: "right", strip: { pos: 460, len: 80 }, at: [400, 200] },
+                { tag: "top edge", edge: "top", strip: { pos: 460, len: 80 }, at: [350, 300] },
+                { tag: "in a corner", edge: "right", strip: { pos: 920, len: 80 }, at: [800, 200] },
+            ];
+        }
+        function test_it_opens_at_the_middle_of_its_strip(data) {
+            fakeSvc.places = { todo: data.strip };
+            start(data.edge, {}); fakeCtl.open("TEST-1", "key"); wait(20);
+            compare([win.panelSpan.pos, win.panelSpan.len], data.at);
+            // beside the strip nothing opens it
+            fakeCtl.close(); wait(300);
+            point(data.edge, data.strip.pos - 20, 1); wait(60); compare(fakeCtl.mode, "");
+        }
+        function test_it_tells_where_it_is_on_the_screen_data() {
+            // 8 px of gap, and the 28 px of a bar at the top
+            return [
+                { tag: "right", edge: "right", at: [692, 428, 308, 200] },
+                { tag: "left", edge: "left", at: [0, 428, 308, 200] },
+                { tag: "top", edge: "top", at: [350, 28, 300, 208] },
+                { tag: "bottom", edge: "bottom", at: [350, 792, 300, 208] },
+            ];
+        }
+        function test_it_tells_where_it_is_on_the_screen(data) {
+            fakeSvc.reserved = [0, 28, 0, 0];
+            start(data.edge, {}); compare(fakeCtl.place, null);
+            fakeCtl.open("TEST-1", "key"); wait(20);
+            const p = fakeCtl.place; compare([p.x, p.y, p.w, p.h].map(Math.round), data.at);
+        }
+        function test_opened_it_comes_forward() {
+            start("right", {}); compare(win.forward, false);
+            fakeCtl.open("TEST-1", "key"); compare(win.forward, true);
+            fakeCtl.mode = "pinned"; compare(win.forward, false);
+            fakeCtl.covers = true; compare(win.forward, true);
+            fakeCtl.covered = true; compare(win.forward, false);
+            fakeCtl.mode = "used"; compare(win.forward, false);
+            fakeCtl.covered = fakeCtl.covers = false; compare(win.forward, true); fakeCtl.close(); tryCompare(win, "forward", false, 1000);
+        }
+        function test_a_press_inside_is_a_click_elsewhere_for_the_others() {
+            start("right", {}); fakeCtl.open("TEST-1", "pinned"); wait(300);
+            fakeSvc.closed = []; click("right", 450, 150); compare(fakeSvc.closed, ["todo"]); compare(fakeCtl.mode, "pinned");
+        }
+        function test_rebuilt_while_open_it_is_in_its_place() {
+            start("right", {}); fakeCtl.open("TEST-1", "pinned"); wait(20); const p = JSON.stringify(fakeCtl.place), s = JSON.stringify(win.panelSpan);
+            win.destroy(); wait(20); fakeCtl.place = null; win = drawer.createObject(null); wait(50);
+            compare(JSON.stringify(fakeCtl.place), p); compare(JSON.stringify(win.panelSpan), s);
+        }
+        function test_a_click_in_one_that_is_covered_brings_it_forward() {
+            start("right", {}); fakeCtl.open("TEST-1", "pinned"); wait(300);
+            click("right", 450, 150); compare(fakeCtl.fronts, 0);
+            fakeCtl.covered = true; click("right", 450, 150); compare(fakeCtl.fronts, 1);
         }
     }
 }

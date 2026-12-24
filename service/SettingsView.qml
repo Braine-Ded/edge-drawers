@@ -43,10 +43,8 @@ FocusScope {
         { type: "step", key: "fontSize", label: "Text size", from: 10, to: 20, step: 1, suffix: " px" },
 
         { heading: root.cfg.strip ? "Edge strip" : "Hover zone" },
-        { type: "toggle", key: "stripMatch", label: "Strip as long as the drawer", hidden: !root.cfg.strip },
-        { type: "step", key: "stripLength", label: "Strip length", from: 40, to: 400, step: 20, suffix: " px", hidden: !root.cfg.strip || root.cfg.stripMatch },
-        { type: "step", key: "hoverThickness", label: "Hover zone depth", from: 1, to: 40, step: 1, suffix: " px", hidden: root.cfg.strip },
-        { type: "choice", key: "hoverLength", label: "Hover zone length", options: [["drawer", "Drawer length"], ["edge", "Whole edge (alone)"]], hidden: root.cfg.strip }
+        { type: "step", key: "stripLength", label: root.cfg.strip ? "Strip length" : "Hover zone length", from: Math.ceil(root.ctl.stripLeast / 20) * 20, to: 2000, step: 20, suffix: " px" },
+        { type: "step", key: "hoverThickness", label: "Hover zone depth", from: 1, to: 40, step: 1, suffix: " px", hidden: root.cfg.strip }
     ]
     readonly property var rows: root.common.concat(root.own)
 

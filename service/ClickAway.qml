@@ -1,15 +1,18 @@
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
+import "layout.js" as Layout
 
 // An unseen window around an open drawer, which takes a click anywhere else.
 // (Hyprland's own focus grab ends whenever it looks at the focus again, as when
-// a notification comes, and the drawer would close with it.)
+// a notification comes, and the drawer would close with it.) The strips stay
+// free, so that another drawer can be looked at meanwhile.
 PanelWindow {
     id: away
 
     required property var drawer     // the drawer's window
     required property Item area      // its open drawer, in that window
+    required property var svc
     readonly property alias hole: hole
     signal clicked()
 
@@ -20,7 +23,22 @@ PanelWindow {
     color: "transparent"
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.namespace: "edge-drawers-away"
-    mask: Region { item: all; Region { item: hole; intersection: Intersection.Subtract } }
+    mask: Region {
+        item: all
+        Region { item: hole; intersection: Intersection.Subtract }
+        Region { regions: strips.instances; intersection: Intersection.Subtract }
+    }
+    Variants {
+        id: strips
+        model: !away.visible ? [] : away.svc.drawers.filter(d => d.isOn)
+        Region {
+            required property var modelData
+            readonly property string edge: modelData.edge
+            readonly property var zone: away.svc.segmentsOn(edge, Layout.vertical(edge) ? away.height : away.width)[modelData.drawerId] || { pos: 0, len: 0 }
+            readonly property var r: Layout.box(edge, zone.pos, zone.len, 0, modelData.zoneDepth, away.width, away.height)
+            x: r.x; y: r.y; width: r.w; height: r.h
+        }
+    }
 
     MouseArea {
         id: all

@@ -68,15 +68,20 @@ function settle(stored, pending) {
     return out;
 }
 
-// whether Ryoku has the quick view anywhere but the centre. `text` is what
-// its discover.sh prints: every enabled plugin with its placement. Never
-// placed counts: Ryoku then docks it at the top. A plugin that is off or gone
-// is not listed, so removing this one does not bring its entry back.
-function quickViewMoved(text) {
+// this plugin's placement, its settings included, or null. `text` is what
+// Ryoku's discover.sh prints: every enabled plugin with its placement. A plugin
+// that is off or gone is not listed, so removing this one does not bring its
+// entry back.
+function placement(text) {
     let all;
-    try { all = JSON.parse(text); } catch (e) { return false; }
+    try { all = JSON.parse(text); } catch (e) { return null; }
     const entry = Array.isArray(all) ? all.find(p => p.id === "edge-drawers") : null;
-    if (!entry) return false;
-    const at = entry.placement && entry.placement.framePopout;
+    return entry ? entry.placement || {} : null;
+}
+
+// whether the quick view is anywhere but the centre. Never placed counts:
+// Ryoku then docks it at the top.
+function quickViewMoved(placement) {
+    const at = placement.framePopout;
     return !at || at.edge !== "center";
 }

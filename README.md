@@ -7,7 +7,8 @@ drawer on any of the four edges, in any order, or turn it off, in the
 strips and how they open and close, is in **Ryoku Hub > Add-ons > Edge
 drawers**. The rest is in each drawer's own settings (the gear).
 
-There are four drawers: a todo list, a system monitor, a calendar and notes. By default the system drawer and the todo list sit on the right edge
+There are five drawers: a todo list, a system monitor, a calendar, notes and the
+system tray. By default the system drawer and the todo list sit on the right edge
 and the others are off.
 
 They all work the same way. Hover a drawer's stretch of the screen edge to
@@ -90,26 +91,50 @@ Notes in tabs, each a `.md` or `.txt` file of its own.
 - Vim keys are off until you turn them on with "Vim" or in the gear. They are an
   imitation of the everyday ones, not vim itself.
 
+## Tray drawer
+
+The apps in the system tray, for a desktop without a bar.
+
+- Click an app to open it, right click for its menu, middle click for its second
+  action, and turn the wheel over its icon to scroll on it. Menus open inside the
+  drawer.
+- With the keyboard, type a name to select an app; Enter opens it and Right shows
+  its menu.
+- The drawer closes once you have opened an app or chosen from a menu, unless it is
+  pinned.
+- Ctrl+H, or the eye on a row, hides an app. "Hidden" at the bottom lists the hidden
+  ones, to bring them back.
+- The strip shows the apps' icons, or the drawer's name if you prefer that.
+- It works beside a bar's own tray. One thing to know: if Ryoku's background program
+  (`ryoku-shell`) ever crashes while this drawer is on, tray icons may be missing
+  everywhere until `systemctl --user restart ryoku-shell`.
+
 ## Layout
 
-- On the left and right edges drawers stack; on the top and bottom they sit
-  side by side and drop down or up.
+- What has a place on an edge is a drawer's strip. The drawer itself is as
+  large as you like: it opens at the middle of its strip, moved only as far as it
+  must to stay on the screen.
+- Drag either end of a strip in the Arrange view (or press + and -, or use its
+  gear) to make it longer or shorter, from what is written on it up to the next
+  strip. One that is alone can take the whole edge. The strip is also what you
+  hover, so a shorter one is harder to hit; that goes for the invisible zone too,
+  with strips off. Every strip is as thick as the Hub says.
+- Open drawers may overlap. The one opened last lies on top. One you only
+  hovered closes when it is covered; one you clicked in or pinned is greyed out
+  until it is free again, or until you click it.
 - Each edge holds its drawers in order with a separator before, between and
   after them. Its anchor (start, center or end) picks the separator that
-  stretches to fill what is left; you set the others. A drawer that grows
-  (more tasks) pushes only the drawers beyond it, away from the anchor.
+  stretches to fill what is left; you set the others. A strip that grows
+  (one more tray icon) pushes only the strips beyond it, away from the anchor.
 - Too long for the screen: the separators you set shrink first, then the
-  drawers. So a drawer can go all the way to either end of its edge, and
+  strips. So a strip can go all the way to either end of its edge, and
   stays on the screen when another one grows. Pushed all the way to an end, it
-  is held there: it stays when the other drawers get longer or shorter, until
+  is held there: it stays when the other strips get longer or shorter, until
   you move it off again or change the edge's anchor.
 - A drawer's width and height are in its gear. On "Auto" the height follows the
   content; otherwise the list inside fills the drawer, or scrolls.
-- A drawer's strip is as long as the drawer, unless you drag its free end in the
-  Arrange view (or press + and -), or its gear says otherwise. Every strip is as
-  thick as the Hub says.
-- A settings page taller than the drawer grows away from the anchor, over
-  its neighbour, only while it is open; nothing else moves.
+- A settings page taller than the drawer grows from where the drawer is, only
+  while it is open.
 - Drawers keep out of the space Ryoku's bar and dock reserve, and leave a hidden
   bar the pixel it is hovered by. The border Ryoku draws around the screen does
   belong to the drawer, so pushing the pointer against the very edge opens it
@@ -129,7 +154,7 @@ These are in Ryoku Hub > Add-ons > Edge drawers and apply to every drawer.
   | --- | --- | --- |
   | Tab | rounded | solid and rounded, with the drawer's name |
   | Cyber | two corners cut off, a thin circuit line alongside, code font | hard diagonal ends, slashes, a circuit line |
-  | Line | a thin box, underlines, light text | a faint line just off the edge that brightens on hover; no name, but the date shows |
+  | Line | a thin box, underlines, light text | a faint line just off the edge that brightens on hover, with a faint name beside it |
   | Bracket | corner marks and no border, code font | only two corner marks and the name |
 
 - An edge strip is a visible handle that marks where a drawer is. While strips
@@ -138,8 +163,8 @@ These are in Ryoku Hub > Add-ons > Edge drawers and apply to every drawer.
 - Also there: names on or off, thickness, opacity until hovered, the open and
   close delays, and whether a click inside keeps a drawer open until a click
   elsewhere.
-- "Open", under "Arrange drawers", opens the Arrange view. It may stay lit
-  until you reopen the page; it works all the same.
+- The switch under "Arrange drawers" opens the Arrange view, and turns itself off
+  again.
 - The Hub also shows a placement map for this plugin. Ryoku shows it for every
   popout plugin and the plugin can't hide it. Here it could only move the
   centred quick view, so the plugin puts that back in the centre (the map may show the old
@@ -168,7 +193,7 @@ edge and it is in your hand; bring it to another edge and it clicks on there, or
 let go anywhere and it goes to the closest edge, where the outline is. Dropped on
 the card in the middle it is turned off. The right button takes it off its edge
 at once, and Escape puts it back. Drag a
-separator to resize it. `ryoku-shell plugin edge-drawers` opens a centred quick view of
+separator, or either end of a drawer, to resize it. `ryoku-shell plugin edge-drawers` opens a centred quick view of
 the todo list.
 
 ## Why the service draws the drawers
@@ -192,18 +217,21 @@ The plugin's framePopout placement is the centred quick view.
   its own, `ryoku-plugins-place edge-drawers settings <json>` to save settings,
   `ryoku-shell plugin edge-drawers` to close the centred view, and
   `ryoku-shell hub open addons` when you ask for the shared settings.
-- Runs Ryoku's own `quickshell/plugins/discover.sh` (read-only) at start and when
-  its settings change, to see where the quick view is placed, and
+- Runs Ryoku's own `quickshell/plugins/discover.sh` (read-only) at start, when its
+  settings change, and once a second while Ryoku Hub's window is in front, to read
+  its settings and where the quick view is placed, and
   `ryoku-plugins-place edge-drawers framePopout center center` if it was moved.
 - Reads and writes, in `$XDG_STATE_HOME/ryoku/plugins/edge-drawers/`: `todos.json`
   (an array of `{ id, text, done, created }`), `events.json` (an array of `{ id, date,
   time, endTime, text }`), `notes.json`
-  (the open tabs), `drafts/` and `notes/`.
+  (the open tabs), `drafts/`, `notes/`, and `tray.json` (the hidden tray apps).
 - Outside that folder it writes only notes, only where you put them: in the
   folder chosen in the gear, with Ctrl+Shift+S, or by saving a file you opened.
 - While the notes drawer is on an edge, runs `mkdir -p` for its folders, `find` to
   list notes and folders, `rm` on its own drafts, and `gio trash` when you delete or
   move a note.
+- While the tray drawer is on an edge, talks to the tray apps over the session bus and
+  runs `ryoku-shell icons <name>` to find icons they give by name.
 - No network access, no privileged commands.
 
 ## Adding a drawer

@@ -116,9 +116,11 @@ TestCase {
             { tag: "in the centre", text: on({ framePopout: { edge: "center" } }), want: false },
             { tag: "moved to an edge", text: on({ framePopout: { edge: "bottom" } }), want: true },
             { tag: "fresh install, never placed", text: on({}), want: true },
-            { tag: "off or removed: left alone", text: JSON.stringify([{ id: "other" }]), want: false },
-            { tag: "the command failed", text: "", want: false },
         ];
     }
-    function test_quick_view_moved(data) { compare(Settings.quickViewMoved(data.text), data.want); }
+    function test_quick_view_moved(data) { compare(Settings.quickViewMoved(Settings.placement(data.text)), data.want); }
+    function test_no_placement_when_off_removed_or_the_command_failed() {
+        compare(Settings.placement(JSON.stringify([{ id: "other" }])), null);
+        compare(Settings.placement(""), null);
+    }
 }

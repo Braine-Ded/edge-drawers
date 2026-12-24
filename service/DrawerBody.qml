@@ -7,7 +7,7 @@ import "look.js" as Look
 //
 // `view` is the drawer's own page: an Item with `busy` (don't close on leave),
 // `focusInput()`, and its heights without a set one: `implicitHeight` (now),
-// `restHeight` (what the layout uses) and `maxHeight`. With one it fills what it
+// `restHeight` (without what comes and goes) and `maxHeight`. With one it fills what it
 // is given, down to `minHeight`. `settings` and `help` are data; see SettingsView.qml and
 // HelpView.qml.
 FocusScope {

@@ -383,12 +383,59 @@ TestCase {
         }
         compare(Layout.stretching(Layout.normalize(l, ["b"]).right), [0]);
     }
-    // a strip shorter than its drawer, or a taller settings page, sits at the
-    // end the drawer holds to
     function test_end_a_drawer_holds_to() {
         const l = pushed("end", "a", -2000);
         compare(Layout.holdsTo(l.right, "a"), "start");
         compare(Layout.holdsTo(l.right, "b"), "end");
         compare(Layout.holdsTo(edge("center", ["a"], [24, 24]), "a"), "center");
+    }
+
+    // ── a strip's length ──
+    // one end is dragged: it stops at the neighbour, and nothing else moves
+    function test_stretch_a_strip_data() {
+        const three = anchor => edge(anchor, ["a", "b", "c"], [50, 100, 150, 200]);   // 100 long each, on 1000
+        return [
+            { tag: "into the separator before it", e: three("end"), id: "b", side: -1, by: 60, at: { a: [250, 100], b: [390, 160], c: [700, 100] } },
+            { tag: "into the one after it", e: three("end"), id: "b", side: 1, by: 60, at: { a: [250, 100], b: [450, 160], c: [700, 100] } },
+            { tag: "no further than the neighbour", e: three("end"), id: "b", side: -1, by: 900, at: { a: [250, 100], b: [350, 200], c: [700, 100] } },
+            { tag: "into the stretching one", e: three("end"), id: "a", side: -1, by: 60, at: { a: [190, 160], b: [450, 100], c: [700, 100] } },
+            { tag: "to the end of the edge", e: three("end"), id: "a", side: -1, by: 900, at: { a: [0, 350], b: [450, 100], c: [700, 100] } },
+            { tag: "shorter leaves a gap", e: three("end"), id: "b", side: 1, by: -40, at: { a: [250, 100], b: [450, 60], c: [700, 100] } },
+            { tag: "not too short", e: three("end"), id: "b", side: 1, by: -90, at: { a: [250, 100], b: [450, 50], c: [700, 100] } },
+            { tag: "start: the last one", e: three("start"), id: "c", side: 1, by: 900, at: { a: [50, 100], b: [250, 100], c: [500, 500] } },
+            { tag: "alone it can fill the edge", e: edge("center", ["a"], [0, 0]), id: "a", side: 1, by: 900, at: { a: [0, 1000] } },
+            { tag: "alone in the center: both ends", e: edge("center", ["a"], [0, 0]), id: "a", side: -1, by: 50, at: { a: [400, 200] } },
+        ];
+    }
+    function test_stretch_a_strip(data) {
+        const l = Layout.normalize({ right: data.e }, ["a", "b", "c"]), sizes = { a: 100, b: 100, c: 100 };
+        const r = Layout.stretchStrip(l, data.id, data.side, data.by, 50, { length: { right: 1000 }, sizes: { right: sizes } });
+        sizes[data.id] = r.length;
+        const got = Layout.segments(r.layout.right, r.layout.right.items.map(id => sizes[id]), 1000), at = {};
+        for (const id in got) at[id] = [Math.round(got[id].pos), Math.round(got[id].len)];
+        compare(at, data.at);
+    }
+
+    // ── where a drawer opens ──
+    function test_a_drawer_opens_at_the_middle_of_its_strip_data() {
+        return [
+            { tag: "taller than its strip", strip: [400, 100], len: 300, at: 300 },
+            { tag: "shorter than its strip", strip: [400, 400], len: 200, at: 500 },
+            { tag: "near an end it stays on the screen", strip: [900, 80], len: 300, at: 700 },
+            { tag: "near the other", strip: [0, 80], len: 300, at: 0 },
+            { tag: "it grew: its start stays", strip: [400, 100], len: 400, was: 300, at: 300 },
+            { tag: "and moves only for the edge's end", strip: [700, 100], len: 500, was: 300, at: 500 },
+            { tag: "longer than the edge", strip: [400, 100], len: 1200, at: 0 },
+        ];
+    }
+    function test_a_drawer_opens_at_the_middle_of_its_strip(data) {
+        const p = Layout.panel({ pos: data.strip[0], len: data.strip[1] }, data.len, data.was || data.len, 1000);
+        compare(p.pos, data.at); compare(p.len, Math.min(1000, data.len));
+    }
+    function test_overlap() {
+        const r = (x, y, w, h) => ({ x: x, y: y, w: w, h: h });
+        compare(Layout.overlap(r(0, 0, 10, 10), r(9, 9, 10, 10)), true);
+        compare(Layout.overlap(r(0, 0, 10, 10), r(10, 0, 10, 10)), false);     // side by side
+        compare(Layout.overlap(r(0, 0, 10, 10), null), false);
     }
 }

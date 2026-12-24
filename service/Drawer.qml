@@ -6,11 +6,11 @@ import Ryoku.PluginKit.Singletons
 import "layout.js" as Layout
 import "look.js" as Look
 
-// One drawer on one screen, on any of the four edges. Its place along the
-// edge is the segment the edge layout gives it (layout.js); it slides in from
-// the edge. Input reaches it only through its hot zone and, while open, its
-// own rectangle (plus the gap to the edge), so the rest of the screen stays
-// clickable. The window keeps out of space Ryoku's bar and dock reserve,
+// One drawer on one screen, on any of the four edges. The edge layout
+// (layout.js) says where its strip is; the drawer slides in from the edge at
+// the middle of that, as large as it is. Input reaches it only through its hot
+// zone and, while open, its own rectangle (plus the gap to the edge), so the
+// rest of the screen stays clickable. The window keeps out of space Ryoku's bar and dock reserve,
 // but reaches over a thin rim to the edge of the screen (`rim`).
 //
 // The content is the drawer's `body` component, a DrawerBody.
@@ -55,7 +55,12 @@ PanelWindow {
     exclusionMode: ExclusionMode.Normal
     exclusiveZone: 0
     color: "transparent"
-    WlrLayershell.layer: WlrLayer.Top
+    // Open, it lies above the strips and any drawer opened before: what changes
+    // layer goes on top of the new one. Pinned it goes back to the lower one,
+    // below a fullscreen window, unless it lies over another drawer; and so
+    // does one that is covered.
+    readonly property bool forward: (win.shown || win.reveal > 0.001) && !win.ctl.covered && (win.ctl.mode !== "pinned" || win.ctl.covers)
+    WlrLayershell.layer: win.forward ? WlrLayer.Overlay : WlrLayer.Top
     WlrLayershell.namespace: "edge-drawers-" + win.ctl.drawerId
     WlrLayershell.keyboardFocus: !win.shown ? WlrKeyboardFocus.None
         : (win.ctl.mode === "key" ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand)
@@ -63,6 +68,17 @@ PanelWindow {
     mask: Region {
         item: trigger
         Region { item: hold }
+        // the strips it lies over can be reached in the gap at the screen edge
+        Region { regions: others.instances; intersection: Intersection.Subtract }
+    }
+    Variants {
+        id: others
+        model: !win.shown ? [] : Object.keys(win.places).filter(id => id !== win.ctl.drawerId).map(id => win.places[id])
+        Region {
+            required property var modelData
+            readonly property var r: win.box(modelData.pos, modelData.len, 0, win.rim + win.cfg.gap)
+            x: r.x; y: r.y; width: r.w; height: r.h
+        }
     }
 
     // The frame's window can open after this one, on a new monitor say. It then
@@ -80,42 +96,41 @@ PanelWindow {
     }
 
     // ── geometry ──
-    // heights go to the layout; every screen's copy reports the same numbers
     readonly property real liveH: body.item ? body.item.implicitHeight + 2 * win.pad : 120
     readonly property real restH: body.item ? body.item.restHeight + 2 * win.pad : 120
     readonly property real maxH: body.item ? body.item.maxHeight + 2 * win.pad : 120
-    // reported after the change settles: the layout reads them back
-    function report() { win.ctl.restH = win.restH; win.ctl.stripLeast = stripView.least; }
-    onRestHChanged: Qt.callLater(win.report)
+    // reported after the change settles: the layout reads it back
+    function report() { win.ctl.stripLeast = stripView.least; win.ctl.zoneDepth = win.zoneDepth; }
     // the panel's size across the edge, and the window's
     readonly property real depth: win.vertical ? win.cfg.width : win.liveH
     readonly property real room: (win.vertical ? win.cfg.width : Math.max(win.liveH, win.maxH)) + win.cfg.gap + win.rim + 24
     readonly property real length: win.vertical ? win.height : win.width
     onLengthChanged: win.svc.askReserved()
-    readonly property var seg: {
-        const s = win.svc.segmentsOn(win.edge, win.length)[win.ctl.drawerId];
-        return s ? s : { pos: 0, len: win.ctl.length(win.edge) };
+    readonly property var places: win.svc.segmentsOn(win.edge, win.length)
+    readonly property var zone: win.places[win.ctl.drawerId] || { pos: 0, len: 0 }   // its strip's
+    readonly property real along: win.vertical ? win.restH : win.cfg.width
+    property real opened: 0              // how long it was when it opened
+    readonly property var panelSpan: Layout.panel(win.zone, win.vertical ? win.liveH : win.cfg.width, win.opened || win.along, win.length)
+    // the box it takes on its screen: along its edge, windows keep out of reserved
+    // space, and across it only the rim is theirs
+    readonly property var place: {
+        if (!win.shown) return null;
+        const [left, top, right, bottom] = win.svc.reservedOn(win.modelData) || [0, 0, 0, 0], r = hold.r;
+        return {
+            x: r.x + (win.edge === "right" ? win.modelData.width - right + win.rim - win.width : left - (win.edge === "left" ? win.rim : 0)),
+            y: r.y + (win.edge === "bottom" ? win.modelData.height - bottom + win.rim - win.height : top - (win.edge === "top" ? win.rim : 0)),
+            w: r.w, h: r.h
+        };
     }
-    // the panel fills its segment; on a side edge a taller page (settings)
-    // grows away from the anchor, over its neighbour, only while open
-    readonly property var panelSpan: {
-        const len = Math.min(win.seg.len + (win.vertical ? Math.max(0, win.liveH - win.restH) : 0), win.length);
-        const pos = win.seg.pos + (win.seg.len - len) * Layout.anchorShare(win.ctl.anchor);
-        return { pos: Math.max(0, Math.min(pos, win.length - len)), len: len };
-    }
+    onPlaceChanged: if (win.place) win.ctl.place = win.place
     function box(pos, len, from, size) { return Layout.box(win.edge, pos, len, from, size, win.width, win.height); }
 
     // ── edge strip ──
     // the visible handle (Strip.qml); while it is on, it is also the whole trigger zone
     readonly property bool strip: win.cfg.strip
+    readonly property real zoneDepth: win.strip ? stripView.depth : Math.max(1, win.cfg.hoverThickness)
+    onZoneDepthChanged: Qt.callLater(win.report)
     readonly property bool clickOnly: win.strip && win.cfg.stripClick
-    // "as long as the drawer": its segment, so strip and drawer line up
-    readonly property var stripSpan: Layout.span(win.seg, win.ctl.anchor,
-        Layout.stripLength(win.cfg, stripView.least, win.seg.len))
-    // without a strip, the hot zone is the drawer's segment, or the whole
-    // edge when the drawer has the edge to itself and asks for it
-    readonly property bool wholeEdge: win.ctl.count === 1 && win.cfg.hoverLength === "edge"
-    readonly property var zone: win.strip ? win.stripSpan : win.wholeEdge ? { pos: 0, len: win.length } : win.seg
 
     // ── open / close ──
     // every part of the input mask counts as inside: a spot that takes the
@@ -128,16 +143,18 @@ PanelWindow {
     // A click inside keeps a drawer opened by hover until a click elsewhere,
     // as one opened by a key is from the start. Not before the press that began
     // it is over.
-    readonly property bool leaving: win.shown && (win.ctl.mode === "key" || (win.ctl.mode === "used" && !press.active))
+    readonly property bool leaving: win.shown && win.ctl.inUse && !(win.ctl.mode === "used" && press.active)
     readonly property alias away: away
     ClickAway {
         id: away
         drawer: win
         area: hold
+        svc: win.svc
         visible: win.leaving
-        onClicked: win.ctl.close()
+        onClicked: win.svc.closeInUse("")
     }
     onShownChanged: {
+        if (win.shown) win.opened = body.item ? win.along : 0;
         win.reveal = win.shown ? 1 : 0;
         if (win.shown && win.ctl.mode === "key") focusTimer.restart();
         if (!win.shown) closeTimer.stop();
@@ -168,7 +185,7 @@ PanelWindow {
     // neither loses the drawer nor triggers it again
     Item {
         id: trigger
-        readonly property var r: win.box(win.zone.pos, win.zone.len, 0, win.rim + (win.strip ? stripView.depth : Math.max(1, win.cfg.hoverThickness)))
+        readonly property var r: win.box(win.zone.pos, win.zone.len, 0, win.rim + win.zoneDepth)
         x: trigger.r.x; y: trigger.r.y; width: trigger.r.w; height: trigger.r.h
         HoverHandler {
             id: trigHover
@@ -222,8 +239,10 @@ PanelWindow {
             anchors.fill: parent
             anchors.margins: win.pad
             focus: true
+            opacity: win.ctl.covered ? 0.35 : 1
+            Behavior on opacity { NumberAnimation { duration: 120 } }
             Keys.onEscapePressed: win.ctl.close()
-            // a body squeezed by a full edge scrolls
+            // a body taller than the screen scrolls
             Flickable {
                 id: scroller
                 anchors.fill: parent
@@ -248,7 +267,12 @@ PanelWindow {
             PointHandler {
                 id: press
                 acceptedButtons: Qt.AllButtons
-                onActiveChanged: if (active && win.cfg.pinOnClick && win.ctl.mode === "hover") win.ctl.mode = "used"
+                onActiveChanged: {
+                    if (!active) return;
+                    win.svc.closeInUse(win.ctl.drawerId);     // for that one, a click elsewhere
+                    if (win.ctl.covered) win.ctl.toFront();
+                    if (win.cfg.pinOnClick && win.ctl.mode === "hover") win.ctl.mode = "used";
+                }
             }
         }
     }

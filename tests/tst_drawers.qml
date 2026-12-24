@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Quickshell.Io
+import Quickshell.Services.SystemTray
 import "../service"
 import "../service/leader.js" as Leader
 
@@ -10,6 +11,7 @@ Item {
     width: 420; height: 900
     Component { id: service; Main {} }
     Component { id: api; QtObject { property var pluginSettings: ({}) } }
+    Component { id: trayItem; FakeTrayItem {} }
     Component { id: strips; Strip { showLabel: true; thickness: 12; hovered: false; restOpacity: 1; width: 200; height: 200 } }
     Loader { id: slot; focus: true; width: 332; height: item ? item.implicitHeight : 0; onLoaded: item.live = true }
 
@@ -20,13 +22,14 @@ Item {
         function init() {
             Fake.reset(); Leader.owner = null;
             Object.assign(Leader.state, { drawers: {}, pending: {}, arrangeScreen: "" });
+            SystemTray.items = { values: ["a", "b", "c"].map(id => createTemporaryObject(trayItem, stage, { id: id })) };
             svc = service.createObject(stage);
             const ids = svc.drawers.map(d => d.drawerId), layout = { top: { anchor: "start", items: ids, separators: ids.concat([""]).map(() => 8) } };
             const a = api.createObject(svc); a.pluginSettings = { layout: layout }; svc.pluginApi = a;
             for (let i = 0; i < 6; i++) Fake.finishAll();
         }
         function cleanup() { slot.sourceComponent = undefined; wait(0); svc.destroy(); wait(0); }
-        function each_data() { return ["system", "todo", "calendar", "notes"].map(id => ({ tag: id })); }
+        function each_data() { return ["system", "todo", "calendar", "notes", "tray"].map(id => ({ tag: id })); }
         function show(id) {
             const d = svc.drawer(id);
             slot.sourceComponent = d.body; d.open("TEST-1", "key"); wait(50);
@@ -115,6 +118,12 @@ Item {
             s.destroy(); wait(0);
         }
 
+        function test_the_trays_strip_shows_icons_or_its_name() {
+            const d = svc.drawer("tray"); verify(d.face); compare(d.icons.length, 3);
+            d.set("stripShows", "name"); compare(d.face, null);
+            d.set("stripShows", "icons"); SystemTray.items = { values: [] }; compare(d.face, null);
+        }
+
         function test_changes_reset_and_save() {
             const d = show("notes"); d.page = "settings"; wait(20);
             keyClick(Qt.Key_Down); keyClick(Qt.Key_Down); keyClick(Qt.Key_Down);    // past the two actions, the gap
@@ -162,6 +171,8 @@ Item {
             svc.destroy(); wait(0); Fake.reset(); Leader.owner = null;
             svc = service.createObject(stage); svc.pluginApi = api.createObject(svc); Fake.finishAll();
             verify(!Fake.ran("mkdir").some(c => c.join(" ").indexOf("/notes") >= 0));
+            // and Quickshell's tray, which can't be stopped again, is not touched
+            compare(svc.drawer("tray").icons, []); verify(!Fake.views.some(v => v.path.indexOf("/tray.json") >= 0));
         }
     }
 }

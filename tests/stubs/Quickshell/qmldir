@@ -6,3 +6,5 @@ Variants 1.0 Variants.qml
 ExclusionMode 1.0 ExclusionMode.qml
 Intersection 1.0 Intersection.qml
 SystemClock 1.0 SystemClock.qml
+QsMenuButtonType 1.0 QsMenuButtonType.qml
+QsMenuOpener 1.0 QsMenuOpener.qml

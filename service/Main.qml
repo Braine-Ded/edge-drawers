@@ -56,13 +56,24 @@ Item {
         label: "NOTES"
         body: Component { NotesBody { ctl: notesCtl; store: notes } }
     }
-    readonly property var drawers: [systemCtl, todoCtl, calendarCtl, notesCtl]
+    DrawerCtl {
+        id: trayCtl
+        svc: svc
+        drawerId: "tray"
+        label: "TRAY"
+        // no more icons than rows, so that many apps don't take the whole edge
+        readonly property var icons: trayItems.item && trayCtl.cfg.stripShows === "icons" ? trayItems.item.shown.slice(0, trayCtl.cfg.maxRows) : []
+        face: trayCtl.icons.length > 0 ? trayFace : null
+        body: Component { TrayBody { ctl: trayCtl; tray: trayItems.item; missing: trayItems.status === Loader.Error } }
+    }
+    Component { id: trayFace; TrayFace { apps: trayCtl.icons } }
+    readonly property var drawers: [systemCtl, todoCtl, calendarCtl, notesCtl, trayCtl]
 
     // ── settings ──
     // what every drawer has of its own
     readonly property var look: ({
         gap: 8, width: 360, height: 0, opacity: 96, fontSize: 13,
-        hoverThickness: 6, hoverLength: "drawer", stripMatch: true, stripLength: 120
+        hoverThickness: 6, stripLength: 180
     })
     readonly property var defaults: ({
         // the first layout. A drawer added later stays out of it, so it
@@ -72,7 +83,7 @@ Item {
         shared: {
             strip: true, stripStyle: "tab", stripLabel: true, stripThickness: 6, stripOpacity: 70, stripClick: false,
             openDelay: 120, closeOnLeave: true, closeDelay: 500, pinOnClick: true,
-            arrangeNow: ""
+            arrangeNow: false
         },
         drawers: {
             todo: Object.assign({}, svc.look, {
@@ -83,10 +94,16 @@ Item {
                 showCpu: true, showGpu: true, showMem: true, showDisks: true, showNet: true, showBattery: true, showTop: true
             }),
             calendar: Object.assign({}, svc.look, { weekStart: "auto", timeFormat: "HH:mm", stripLines: "one", maxRows: 3 }),
-            notes: Object.assign({}, svc.look, { width: 420, folder: "", vim: false, vimEscape: "" })
+            notes: Object.assign({}, svc.look, { width: 420, folder: "", vim: false, vimEscape: "" }),
+            tray: Object.assign({}, svc.look, { stripShows: "icons", maxRows: 8 })
         }
     })
-    readonly property var stored: (svc.pluginApi && svc.pluginApi.pluginSettings) ? svc.pluginApi.pluginSettings : ({})
+    // Not every Ryoku host hands over later changes: the centred one gives its
+    // copy once. So the stored settings are read here too (`placement`).
+    readonly property var handed: (svc.pluginApi && svc.pluginApi.pluginSettings) ? svc.pluginApi.pluginSettings : ({})
+    onHandedChanged: if (svc.isLeader) placement.ask()
+    property var read: null
+    readonly property var stored: svc.read || svc.handed
     // an edit shows at once; the stored copy catches up when plugins.json
     // reloads, which drops the edits it now carries
     property var pending: Leader.state.pending
@@ -95,7 +112,6 @@ Item {
     // edits, so a copy that is not drawing can't write a stale set back
     onStoredChanged: {
         if (!svc.isLeader) return;
-        svc.checkQuickView();
         const left = Settings.settle(svc.stored, svc.pending);
         if (Object.keys(left).length !== Object.keys(svc.pending).length) svc.pending = left;
     }
@@ -126,17 +142,20 @@ Item {
     property bool again: false
     Process {
         id: writer
-        onExited: if (svc.again) { svc.again = false; svc.commit(); }
+        onExited: {
+            placement.ask();
+            if (svc.again) { svc.again = false; svc.commit(); }
+        }
     }
 
     // ── layout ──
     readonly property var layout: Layout.normalize(svc.cfg.layout, svc.drawers.map(d => d.drawerId))
     function edgeOf(id) { return Layout.edgeOf(svc.layout, id); }
     function setLayout(l) { svc.set("layout", l); }
-    // each drawer's segment on `edge`, `length` px long
+    // where each drawer's strip is on `edge`, `length` px long
     function segmentsOn(edge, length) {
         const e = svc.layout[edge];
-        return Layout.segments(e, e.items.map(id => svc.drawer(id).length(edge)), length);
+        return Layout.segments(e, e.items.map(id => svc.drawer(id).stripLength), length);
     }
     // how far edits may go on a screen of the given size (see layout.js)
     function fit(w, h) {
@@ -144,7 +163,7 @@ Item {
         for (const e of Layout.EDGES) {
             f.length[e] = Layout.vertical(e) ? h : w;
             f.sizes[e] = {};
-            for (const d of svc.drawers) f.sizes[e][d.drawerId] = d.length(e);
+            for (const d of svc.drawers) f.sizes[e][d.drawerId] = d.stripLength;
         }
         return f;
     }
@@ -153,9 +172,13 @@ Item {
     // how far a drawer on `edge` reaches over reserved space (layout.js). Only
     // Hyprland tells what is reserved; on other compositors this is 0.
     function rimOn(screen, edge) {
-        const m = Hyprland.monitorFor(screen);
         const rails = Config.normalizedFrameBars ? Config.normalizedFrameBars.rails : null;
-        return Layout.rim(m && m.lastIpcObject ? m.lastIpcObject.reserved : null, edge, rails ? rails[edge] : null);
+        return Layout.rim(svc.reservedOn(screen), edge, rails ? rails[edge] : null);
+    }
+    // px on the left, top, right and bottom, or null
+    function reservedOn(screen) {
+        const m = Hyprland.monitorFor(screen);
+        return m && m.lastIpcObject && m.lastIpcObject.reserved || null;
     }
     // Hyprland doesn't say when reserved space changes, so it is asked after
     // anything that may have: a layer opened or closed, the bars were edited,
@@ -174,6 +197,7 @@ Item {
         target: Hyprland
         enabled: svc.isLeader
         function onRawEvent(event) {
+            if (event.name === "activewindow") { svc.hubInFront = event.data.startsWith("ryoku-hub,"); return; }
             if (["openlayer", "closelayer", "configreloaded"].indexOf(event.name) < 0) return;
             svc.askReserved();
             if (event.name === "openlayer" && event.data === "ryoku-frame") svc.frameOpened++;
@@ -193,15 +217,15 @@ Item {
         svc.commit();
     }
 
-    // The Hub's button for it is a choice with one option: each press stores
-    // "open". It is cleared at once, before the view holds back saves, so a
+    // The Hub opens it with a switch, its only control that a plugin can use as
+    // a button: a choice with one option never fires. It is turned off at once, before the view holds back saves, so a
     // restart doesn't open the view again; until the stored copy catches up,
     // the unsaved edit keeps a reload or a rebuild from doing so.
-    readonly property bool arrangeAsked: svc.isLeader && svc.cfg.shared.arrangeNow === "open"
+    readonly property bool arrangeAsked: svc.isLeader && svc.cfg.shared.arrangeNow === true
     onArrangeAskedChanged: Qt.callLater(svc.answerButton)
     function answerButton() {
         if (!svc.arrangeAsked) return;
-        svc.set("arrangeNow", "");
+        svc.set("arrangeNow", false);
         svc.commit();
         svc.arrange();
     }
@@ -210,18 +234,34 @@ Item {
     function openHub() { hub.running = true; }
     Process { id: hub; command: ["ryoku-shell", "hub", "open", "addons"] }
 
-    // ── the quick view's place ──
-    // Ryoku shows a placement map for every popout plugin, but here only the
-    // quick view would move, onto a hover zone of its own. It belongs in the
-    // centre, so it is put back there whenever plugins.json changes.
-    function checkQuickView() { if (!placement.running && !centre.running) placement.running = true; }
+    // ── what Ryoku has stored for the plugin ──
+    // Its settings, and where the quick view is. Ryoku shows a placement map
+    // for every popout plugin, but here only the quick view would move, onto a
+    // hover zone of its own. It belongs in the centre, so it is put back there.
+    //
+    // Only the Hub changes these from outside, so they are asked for while its
+    // window is in front, and once more when it no longer is.
+    property bool hubInFront: false
+    onHubInFrontChanged: placement.ask()
+    Timer { interval: 1000; repeat: true; running: svc.hubInFront; onTriggered: placement.ask() }
     Process {
         id: placement
+        property bool again: false
+        property string last: ""
+        // asked while it runs: it may have read already, so it runs once more
+        function ask() { if (placement.running) placement.again = true; else placement.running = true; }
         readonly property string root: Quickshell.env("RYOKU_SHELL_DIR") || Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")
         command: ["bash", placement.root + "/quickshell/plugins/discover.sh"]
         stdout: StdioCollector {
-            onStreamFinished: if (Settings.quickViewMoved(this.text)) centre.running = true
+            onStreamFinished: {
+                const p = Settings.placement(this.text);
+                if (!p) return;
+                const now = JSON.stringify(p.settings || null);
+                if (now !== placement.last) { placement.last = now; svc.read = p.settings || null; }
+                if (Settings.quickViewMoved(p)) centre.running = true;
+            }
         }
+        onExited: if (placement.again) { placement.again = false; Qt.callLater(placement.ask); }
     }
     Process {
         id: centre
@@ -242,12 +282,21 @@ Item {
         stateDir: svc.stateDir
         chosen: notesCtl.cfg.folder
     }
+    // by file name, so that a Quickshell without a tray breaks only this drawer
+    Loader {
+        id: trayItems
+        readonly property bool on: svc.isLeader && trayCtl.isOn
+        onOnChanged: if (trayItems.on) trayItems.setSource("TrayItems.qml", { dir: svc.stateDir }); else trayItems.source = "";
+    }
     SystemClock { id: clock; precision: SystemClock.Minutes; enabled: calendarCtl.isOn }
 
     // ── open state ──
     function drawer(name) { return svc.drawers.find(d => d.drawerId === name) || null; }
     function closeKeyed(except) {
         for (const d of svc.drawers) if (d.drawerId !== except && d.mode === "key") d.close();
+    }
+    function closeInUse(except) {
+        for (const d of svc.drawers) if (d.drawerId !== except && d.inUse) d.close();
     }
     function focusedScreenName() {
         const m = Hyprland.focusedMonitor;
@@ -259,7 +308,7 @@ Item {
     // ── one set of drawers per shell ──
     property bool isLeader: false
     Component.onCompleted: svc.isLeader = Leader.claim(svc)
-    onIsLeaderChanged: if (svc.isLeader && svc.pluginApi) svc.checkQuickView()
+    onIsLeaderChanged: if (svc.isLeader && svc.pluginApi) placement.ask()
     Component.onDestruction: Leader.release(svc)
     Timer {
         interval: 300

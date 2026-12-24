@@ -75,8 +75,8 @@ function normalize(stored, ids) {
     return out;
 }
 
-// where each drawer on one edge goes: { <id>: { pos, len } }, pos measured
-// from the start of the edge. sizes: each drawer's length, in item order.
+// where each drawer's strip on one edge goes: { <id>: { pos, len } }, pos measured
+// from the start of the edge. sizes: each strip's length, in item order.
 // Too long to fit: the set separators shrink by the same share, then the
 // drawers; nothing leaves the edge.
 function segments(edge, sizes, length) {
@@ -172,6 +172,21 @@ function resize(layout, edge, k, delta, fit) {
     const out = _copy(layout);
     out[edge].separators[k] = Math.max(0, e.separators[k] + Math.min(delta, _room(layout, edge, fit)));
     return out;
+}
+
+// One end of drawer `id`'s strip (side -1: toward the start of the edge, 1: the end)
+// pulled out by `by` px: { layout, length }. It takes the space from the separator
+// there, so nothing else moves, and stops at the neighbour or at `least`. On a
+// centered edge the outer ends move alike, to stay balanced.
+function stretchStrip(layout, id, side, by, least, fit) {
+    const edge = edgeOf(layout, id), e = layout[edge], len = fit.sizes[edge][id];
+    const k = e.items.indexOf(id) + (side > 0 ? 1 : 0), st = stretching(e), gives = st.indexOf(k) >= 0;
+    const free = gives ? _room(layout, edge, fit) : e.separators[k];
+    const d = Math.round(Math.max(Math.min(0, least - len), Math.min(free, gives ? by * st.length : by)));
+    if (gives || d === 0) return { layout: layout, length: len + d };
+    const out = _copy(layout);
+    out[edge].separators[k] -= d;
+    return { layout: out, length: len + d };
 }
 
 // swap drawer `id` with its neighbour toward the start (-1) or end (+1); the
@@ -302,26 +317,25 @@ function _holdsBar(rail) {
         && ["start", "top", "center", "end", "bottom"].some(zone => Array.isArray(rail[zone]) && rail[zone].length > 0);
 }
 
-// how far toward the edge's end a shorter thing sits in a longer span, for a
-// drawer that holds to `anchor` (holdsTo)
-function anchorShare(anchor) { return anchor === "start" ? 0 : anchor === "center" ? 0.5 : 1; }
-
-// a strip or panel of length `len` inside segment `seg`, at the anchor's end
-function span(seg, anchor, len) {
-    const l = Math.min(len, seg.len);
-    return { pos: seg.pos + (seg.len - l) * anchorShare(anchor), len: l };
-}
-
-// how long a drawer's strip is, on a segment `len` long; `least` is the shortest
-// that still shows what is on it
+// The shortest a strip can be: its name or face, and room at both ends for the
+// slants, corners and marks of any style, so that another style moves nothing.
 var STRIP_MIN = 40;
-function stripLength(cfg, least, len) {
-    return cfg.stripMatch ? len : Math.min(len, Math.max(least, cfg.stripLength));
+function stripLeast(content, thickness) {
+    return content > 0 ? Math.max(STRIP_MIN, Math.ceil(content + 2 * (10 + thickness))) : STRIP_MIN;
 }
-// the settings that make it `px` long: as long as the drawer once it reaches that
-function stripSettings(px, least, len) {
-    const n = Math.round(Math.max(STRIP_MIN, least, px));
-    return n >= len ? { stripMatch: true } : { stripMatch: false, stripLength: n };
+
+// where a drawer `len` long opens on an edge `length` long: at the middle of its
+// strip, as far as the screen allows. `was`: how long it was when it opened; it
+// grows from there, so that what is read or clicked in it stays.
+function panel(strip, len, was, length) {
+    const l = Math.min(len, length);
+    const pos = Math.max(0, strip.pos + (strip.len - Math.min(was, length)) / 2);
+    return { pos: Math.min(pos, length - l), len: l };
+}
+
+// whether two boxes { x, y, w, h } share any space
+function overlap(a, b) {
+    return !!a && !!b && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
 // the point `along` the edge and `off` px in from it, in a w-by-h window

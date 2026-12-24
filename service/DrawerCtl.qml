@@ -14,12 +14,9 @@ QtObject {
     property Component face: null        // what its strip shows instead of the name (see Strip.qml)
 
     readonly property var cfg: ctl.svc.cfg[ctl.drawerId]
-    // where it sits: its edge ("" = off), that edge's anchor, and how many
-    // drawers share the edge
+    // where it sits: its edge, "" = off
     readonly property string edge: ctl.svc.edgeOf(ctl.drawerId)
     readonly property bool isOn: ctl.edge !== ""
-    readonly property string anchor: ctl.isOn ? Layout.holdsTo(ctl.svc.layout[ctl.edge], ctl.drawerId) : "end"
-    readonly property int count: ctl.isOn ? ctl.svc.layout[ctl.edge].items.length : 0
     function arrange() { ctl.svc.arrange(); }
     // closed first: opened by a key it holds the keyboard, which the Hub needs
     function openHub() { ctl.close(); ctl.svc.openHub(); }
@@ -28,20 +25,29 @@ QtObject {
         const d = ctl.svc.defaults.drawers[ctl.drawerId];
         for (const k in d) ctl.set(k, d[k]);
     }
-    // the strip `px` long, on a segment `len` long
-    function sizeStrip(px, len) {
-        const s = Layout.stripSettings(px, ctl.stripLeast, len);
-        for (const k in s) ctl.set(k, s[k]);
-    }
     function commit() { ctl.svc.commit(); }
 
-    // its height at rest (its own page, not its settings), as its window
-    // reports it
-    property real restH: 200
-    property real stripLeast: 0          // its strip's shortest length, from there too
-    // its length along an edge: its height on the left and right, its width
-    // on the top and bottom
-    function length(edge) { return Layout.vertical(edge) ? ctl.restH : ctl.cfg.width; }
+    // the length of its strip, which is its place on the edge; the shortest one
+    // that shows what is on it is reported by its window
+    property real stripLeast: Layout.STRIP_MIN
+    property real zoneDepth: 0           // px in from the edge that open it, from there too
+    readonly property real stripLength: Math.max(ctl.stripLeast, ctl.cfg.stripLength)
+
+    // opened by a key or clicked in: it stays until a click elsewhere
+    readonly property bool inUse: ctl.mode === "key" || ctl.mode === "used"
+
+    // ── over and under other drawers ──
+    // Drawers are often larger than their strips, so two open ones can overlap.
+    // The one opened or clicked last lies on top (Drawer.qml); one under it is
+    // greyed out, or closes if it was only being peeked at.
+    property var place: null             // the box it takes on its screen, from its window
+    property int turn: 0                 // a later one lies on top
+    readonly property var overlapping: !ctl.isOpen ? [] : ctl.svc.drawers.filter(o => o !== ctl && o.isOpen
+        && o.openScreen === ctl.openScreen && Layout.overlap(o.place, ctl.place))
+    readonly property bool covered: ctl.overlapping.some(o => o.turn > ctl.turn)
+    readonly property bool covers: ctl.overlapping.some(o => o.turn < ctl.turn)
+    onCoveredChanged: if (ctl.covered && ctl.mode === "hover") Qt.callLater(ctl.close)
+    function toFront() { ctl.turn = ++Leader.state.turns; }
 
     // "" closed | hover: until the pointer leaves | used: clicked in, until a
     // click elsewhere | key: the same, with the keyboard | pinned: until told
@@ -55,6 +61,7 @@ QtObject {
     onModeChanged: {
         const was = ctl.lastMode; ctl.lastMode = ctl.mode;
         Leader.drawer(ctl.drawerId).mode = ctl.mode;
+        if (ctl.mode === "") ctl.place = null;
         if (was !== "" && ctl.mode === "") ctl.commit();
     }
     onPageChanged: {
@@ -68,6 +75,7 @@ QtObject {
     function open(screenName, how) {
         // one drawer at a time takes the keyboard
         if (how === "key") ctl.svc.closeKeyed(ctl.drawerId);
+        if (ctl.mode === "" || how !== "hover") ctl.toFront();
         ctl.openScreen = screenName;
         if (ctl.mode === "" || how !== "hover") ctl.mode = how;
     }

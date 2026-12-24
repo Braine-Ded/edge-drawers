@@ -1,9 +1,9 @@
 {
   "id": "edge-drawers",
   "name": "Edge drawers",
-  "version": "0.11.0",
+  "version": "0.13.0",
   "author": "Braine-Ded <236178851+Braine-Ded@users.noreply.github.com>",
-  "description": "Slide-out drawers on the screen edges that share an edge without overlapping: a todo list, a system monitor, a calendar with events, and notes. All with full keyboard control.",
+  "description": "Slide-out drawers on the screen edges that share an edge without overlapping: a todo list, a system monitor, a calendar with events, notes, and the system tray. All with full keyboard control.",
   "license": "MIT",
   "official": false,
   "hosts": [
@@ -48,6 +48,12 @@
     "service/TaskStore.qml",
     "service/TodoBody.qml",
     "service/TodoView.qml",
+    "service/TrayBody.qml",
+    "service/TrayFace.qml",
+    "service/TrayIcon.qml",
+    "service/TrayItems.qml",
+    "service/TrayMenu.qml",
+    "service/TrayView.qml",
     "service/Vim.qml",
     "service/calendar.js",
     "service/drag.js",
@@ -58,6 +64,7 @@
     "service/notes.js",
     "service/settings.js",
     "service/sysinfo.js",
+    "service/tray.js",
     "service/vim.js",
     "bin/edge-drawers-sysinfo"
   ],
@@ -133,7 +140,7 @@
       {
         "key": "stripLabel",
         "type": "toggle",
-        "label": "Show drawer names (not in Line; the date always shows)",
+        "label": "Show drawer names (the date and tray icons show either way)",
         "group": "Edge strips",
         "default": true
       },
@@ -204,16 +211,10 @@
       },
       {
         "key": "arrangeNow",
-        "type": "choice",
-        "label": "Move, reorder or turn off drawers",
+        "type": "toggle",
+        "label": "Open the Arrange view, to move, reorder or turn off drawers",
         "group": "Arrange drawers",
-        "default": "",
-        "options": [
-          {
-            "value": "open",
-            "label": "Open"
-          }
-        ]
+        "default": false
       }
     ]
   }

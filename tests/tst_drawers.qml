@@ -74,6 +74,47 @@ Item {
             compare(keys, Object.keys(svc.defaults.drawers[row.tag]).sort());
             for (const key in svc.defaults.shared) verify(keys.indexOf(key) < 0, key + " is the Hub's");
         }
+        // ── height ──
+        function inner(d) { return d.cfg.height - 28; }
+        function test_a_set_height_is_the_drawers_height_data() { return each_data(); }
+        function test_a_set_height_is_the_drawers_height(row) {
+            const d = show(row.tag), auto = slot.item.restHeight;
+            for (const px of [900, 640]) {
+                d.set("height", px); wait(20);
+                compare(slot.item.implicitHeight, inner(d)); compare(slot.item.restHeight, inner(d));
+                // the page fills it, to the bottom and no further
+                verify(Math.abs(slot.item.view.childrenRect.height - inner(d)) <= 3, slot.item.view.childrenRect.height + " " + inner(d));
+            }
+            d.set("height", 0); wait(20); compare(slot.item.restHeight, auto);
+        }
+        function test_it_is_never_too_short_to_use_data() { return each_data(); }
+        function test_it_is_never_too_short_to_use(row) {
+            const d = show(row.tag); d.set("height", 20); wait(20);
+            compare(slot.item.restHeight, slot.item.view.minHeight); verify(slot.item.view.minHeight >= 100);
+        }
+        function test_the_height_setting_starts_at_the_drawers_own() {
+            const d = show("calendar"), auto = Math.round((slot.item.restHeight + 28) / 20) * 20; d.page = "settings"; wait(20);
+            const st = part("set-height").item, low = st.row.from;
+            compare(st.isAuto, true);
+            st.nudge(1); compare(d.cfg.height, auto + 20); compare(part("set-maxRows").visible, false);
+            for (let i = 0; i < 60 && d.cfg.height !== low; i++) st.nudge(-1);
+            compare(d.cfg.height, low);
+            st.nudge(-1); compare(d.cfg.height, 0); compare(part("set-maxRows").visible, true);
+        }
+        function test_a_short_system_drawer_scrolls() {
+            const d = show("system"); d.set("height", 140); wait(20);
+            const rows = part("rows"); verify(rows.contentHeight > rows.height);
+            slot.item.focusInput(); keyClick(Qt.Key_Down); verify(rows.contentY > 0);
+        }
+        // ── the date on a side edge ──
+        function test_the_date_is_on_one_line_unless_stacked() {
+            const d = svc.drawer("calendar");
+            const s = createTemporaryObject(strips, stage, { style: "tab", edge: "left", label: "", face: d.face }); wait(20);
+            compare(s.depth, 24); const one = s.least; verify(one > 120);
+            d.set("stripLines", "stacked"); wait(20); verify(s.least < one);
+            s.destroy(); wait(0);
+        }
+
         function test_changes_reset_and_save() {
             const d = show("notes"); d.page = "settings"; wait(20);
             keyClick(Qt.Key_Down); keyClick(Qt.Key_Down); keyClick(Qt.Key_Down);    // past the two actions, the gap

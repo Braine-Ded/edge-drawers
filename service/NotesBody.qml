@@ -15,7 +15,6 @@ DrawerBody {
     }
     settings: [
         { heading: "Notes" },
-        { type: "step", key: "noteHeight", label: "Height", from: 300, to: 900, step: 20, suffix: " px" },
         { type: "text", key: "folder", label: "Folder for new notes", placeholder: body.store.short(body.store.stateDir + "/notes"),
             check: Notes.folderProblem, note: "Notes you already have stay where they are" },
         { heading: "Vim keys" },

@@ -17,5 +17,8 @@ var STYLES = {
 function known(style) { return STYLES[style] ? style : "tab"; }
 function of(style) { return STYLES[known(style)]; }
 
+// between a drawer's edge and its content
+var PAD = 14;
+
 // the font to use, given Ryoku's
 function font(style, normal) { return of(style).mono ? "JetBrainsMono Nerd Font" : normal; }

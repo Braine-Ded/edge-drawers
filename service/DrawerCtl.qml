@@ -28,11 +28,17 @@ QtObject {
         const d = ctl.svc.defaults.drawers[ctl.drawerId];
         for (const k in d) ctl.set(k, d[k]);
     }
+    // the strip `px` long, on a segment `len` long
+    function sizeStrip(px, len) {
+        const s = Layout.stripSettings(px, ctl.stripLeast, len);
+        for (const k in s) ctl.set(k, s[k]);
+    }
     function commit() { ctl.svc.commit(); }
 
     // its height at rest (its own page, not its settings), as its window
     // reports it
     property real restH: 200
+    property real stripLeast: 0          // its strip's shortest length, from there too
     // its length along an edge: its height on the left and right, its width
     // on the top and bottom
     function length(edge) { return Layout.vertical(edge) ? ctl.restH : ctl.cfg.width; }

@@ -19,7 +19,8 @@ FocusScope {
     readonly property real fs: root.cfg.fontSize
     readonly property real rowH: Math.round(root.fs * 2.5)
     readonly property bool busy: root.page !== "note"
-    implicitHeight: root.cfg.noteHeight
+    implicitHeight: 440
+    readonly property real minHeight: 240
     readonly property real restHeight: root.implicitHeight
     readonly property real maxHeight: root.implicitHeight
 

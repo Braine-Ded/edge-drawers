@@ -64,7 +64,7 @@ graphs of the last 60 seconds.
 ## Calendar drawer
 
 A month, the events of the chosen day, and a field to add one. Its strip shows
-the date and the time.
+the date and the time: on one line, or on a side edge also stacked upright.
 
 - The arrows choose a day, Page Up/Down or the wheel change the month, Home goes
   back to today.
@@ -103,8 +103,11 @@ Notes in tabs, each a `.md` or `.txt` file of its own.
   stays on the screen when another one grows. Pushed all the way to an end, it
   is held there: it stays when the other drawers get longer or shorter, until
   you move it off again or change the edge's anchor.
-- A drawer's strip or hover zone is as long as the drawer, unless its gear says
-  otherwise.
+- A drawer's width and height are in its gear. On "Auto" the height follows the
+  content; otherwise the list inside fills the drawer, or scrolls.
+- A drawer's strip is as long as the drawer, unless you drag its free end in the
+  Arrange view (or press + and -), or its gear says otherwise. Every strip is as
+  thick as the Hub says.
 - A settings page taller than the drawer grows away from the anchor, over
   its neighbour, only while it is open; nothing else moves.
 - Drawers keep out of the space Ryoku's bar and dock reserve, and leave a hidden

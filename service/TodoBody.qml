@@ -15,7 +15,7 @@ DrawerBody {
     }
     settings: [
         { heading: "Tasks" },
-        { type: "step", key: "maxRows", label: "Visible rows", from: 3, to: 30, step: 1 },
+        { type: "step", key: "maxRows", label: "Visible rows", from: 3, to: 30, step: 1, hidden: body.ctl.cfg.height > 0 },
         { type: "choice", key: "sort", label: "Order", options: [["open-first", "Open first"], ["newest", "Newest"], ["oldest", "Oldest"]] },
         { type: "toggle", key: "hideDone", label: "Hide done tasks" },
         { type: "toggle", key: "showDates", label: "Show when added" },

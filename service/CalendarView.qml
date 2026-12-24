@@ -84,16 +84,20 @@ Item {
     implicitHeight: column.implicitHeight
     readonly property real restHeight: root.implicitHeight - (notice.visible ? notice.height + column.spacing : 0)
     readonly property real maxHeight: root.implicitHeight
+    // all but the notice and the events
+    readonly property real around: header.height + monthRow.height + month.height + rule.height + dayName.height + field.height + footer.height + 7 * column.spacing
+    readonly property real minHeight: root.around + root.rowH
 
     Column {
         id: column
         width: parent.width
         spacing: 8
 
-        DrawerHeader { ctl: root.ctl; title: "Calendar" }
+        DrawerHeader { id: header; ctl: root.ctl; title: "Calendar" }
         Notice { id: notice; cfg: root.cfg; text: root.events.notice; onDismissed: root.events.dismissNotice() }
 
         Item {
+            id: monthRow
             width: parent.width
             height: root.fs * 1.8
             PlainLabel {
@@ -115,6 +119,7 @@ Item {
         }
 
         Column {
+            id: month
             width: parent.width
             Row {
                 Repeater {
@@ -194,8 +199,9 @@ Item {
             }
         }
 
-        Rectangle { width: parent.width; height: 1; color: Theme.hair }
+        Rectangle { id: rule; width: parent.width; height: 1; color: Theme.hair }
         PlainLabel {
+            id: dayName
             width: parent.width
             cfg: root.cfg
             fs: root.fs - 1
@@ -206,7 +212,8 @@ Item {
         ListView {
             id: listView
             width: parent.width
-            height: root.cfg.maxRows * root.rowH
+            height: root.cfg.height > 0 ? Math.max(root.rowH, root.height - root.around - (notice.visible ? notice.height + column.spacing : 0))
+                : root.cfg.maxRows * root.rowH
             clip: true
             model: root.agenda
             boundsBehavior: Flickable.StopAtBounds
@@ -279,6 +286,7 @@ Item {
             onKey: event => root.handleKey(event)
         }
         PlainLabel {
+            id: footer
             width: parent.width
             height: root.fs * 1.6
             verticalAlignment: Text.AlignVCenter

@@ -6,7 +6,7 @@ import "../service"
 Item {
     id: stage
     width: 392; height: 440
-    FakeCtl { id: fakeCtl; own: ({ noteHeight: 440, folder: "", vim: false, vimEscape: "" }) }
+    FakeCtl { id: fakeCtl; own: ({ folder: "", vim: false, vimEscape: "" }) }
     TextEdit { id: clip; visible: false; wrapMode: TextEdit.NoWrap }
     Component { id: disks; FakeFiles {} }
     Component { id: stores; NoteStore { home: "/h"; stateDir: "/s" } }

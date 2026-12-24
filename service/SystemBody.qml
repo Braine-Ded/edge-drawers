@@ -19,4 +19,7 @@ DrawerBody {
         { type: "toggle", key: "showBattery", label: "Battery (when there is one)" },
         { type: "toggle", key: "showTop", label: "Top processes" }
     ]
+    help: [
+        ["Readings", [["Up / Down", "scroll, when the drawer is too short for them all"]]]
+    ]
 }

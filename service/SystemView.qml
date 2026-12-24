@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls
 import Quickshell.Io
 import Ryoku.PluginKit.Singletons
 import "sysinfo.js" as Sys
@@ -115,8 +116,9 @@ FocusScope {
 
     // its height comes from the hardware it has and the rows switched on, not
     // from readings, so it is the same closed, opening and open
-    readonly property real restHeight: header.height + gap.height + Math.max(1, root.rowCount) * root.rowH
+    readonly property real restHeight: header.height + 8 + Math.max(1, root.rowCount) * root.rowH
     readonly property real maxHeight: root.restHeight
+    readonly property real minHeight: header.height + 8 + 3 * root.rowH
     implicitHeight: root.restHeight
 
     // ── pieces ──
@@ -196,76 +198,96 @@ FocusScope {
         Value { id: extraText; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: r.extra; color: Theme.dim }
     }
 
-    Column {
-        id: listCol
-        width: parent.width
+    DrawerHeader { id: header; ctl: root.ctl; title: "System" }
 
-        DrawerHeader { id: header; ctl: root.ctl; title: "System" }
-        Item { id: gap; width: 1; height: 8 }
+    // a drawer set shorter than its rows scrolls
+    Keys.onPressed: event => {
+        if (event.key !== Qt.Key_Down && event.key !== Qt.Key_Up) return;
+        const to = flick.contentY + (event.key === Qt.Key_Down ? root.rowH : -root.rowH);
+        flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height, to));
+        event.accepted = true;
+    }
+    Flickable {
+        id: flick
+        objectName: "rows"
+        anchors.top: header.bottom
+        anchors.topMargin: 8
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        contentHeight: listCol.height
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar { policy: flick.contentHeight > flick.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
 
-        ReadingRow {
-            visible: root.cfg.showCpu
-            label: "CPU"
-            value: root.pct(root.rates.cpu)
-            extra: root.s ? root.deg(root.s.cpuTemp) : ""
-            Spark { values: root.cpuHist }
-        }
-        ReadingRow {
-            visible: root.showGpu
-            label: "GPU"
-            value: !root.s || !root.s.gpu ? "" : root.s.gpu.state === "asleep" ? "asleep" : root.pct(root.s.gpu.usage)
-            extra: root.s && root.s.gpu ? root.deg(root.s.gpu.temp) : ""
-            Spark { values: root.gpuHist }
-        }
-        ReadingRow {
-            visible: root.cfg.showMem
-            label: "RAM"
-            value: root.s && root.s.mem ? root.bytes(root.s.mem.total - root.s.mem.avail) + " / " + root.bytes(root.s.mem.total) : "–"
-            Bar { anchors.verticalCenter: parent.verticalCenter; part: root.s && root.s.mem ? 1 - root.s.mem.avail / root.s.mem.total : 0 }
-        }
-        Repeater {
-            model: root.disks
-            delegate: ReadingRow {
-                id: dr
-                required property var modelData
-                label: !dr.modelData ? "Disk" : dr.modelData.mount === "/" ? "Disk /" : dr.modelData.mount
-                value: !dr.modelData ? "–" : root.bytes(dr.modelData.used) + " / " + root.bytes(dr.modelData.size)
-                Bar { anchors.verticalCenter: parent.verticalCenter; part: dr.modelData ? dr.modelData.used / dr.modelData.size : 0 }
+        Column {
+            id: listCol
+            width: flick.width
+
+            ReadingRow {
+                visible: root.cfg.showCpu
+                label: "CPU"
+                value: root.pct(root.rates.cpu)
+                extra: root.s ? root.deg(root.s.cpuTemp) : ""
+                Spark { values: root.cpuHist }
             }
-        }
-        ReadingRow {
-            visible: root.showNet
-            label: "Network"
-            value: root.rates.down === null ? "–" : "↓ " + root.bytes(root.rates.down) + "/s"
-            extra: root.rates.up === null ? "" : "↑ " + root.bytes(root.rates.up) + "/s"
-            Spark { values: root.downHist; second: root.upHist; peak: 0 }
-        }
-        ReadingRow {
-            id: bat
-            visible: root.showBattery
-            readonly property var b: root.s ? root.s.battery : null
-            label: "Battery"
-            value: !bat.b ? "" : root.pct(bat.b.charge) + (bat.b.watts > 0 ? " · " + bat.b.watts + " W" : "")
-            extra: !bat.b ? "" : bat.b.minutesLeft !== null ? root.mins(bat.b.minutesLeft) + (bat.b.status === "Charging" ? " to full" : " left") : bat.b.status.toLowerCase()
-            Bar { anchors.verticalCenter: parent.verticalCenter; part: bat.b && bat.b.charge !== null ? bat.b.charge / 100 : 0 }
-        }
-        Item {
-            visible: root.cfg.showTop
-            width: parent.width
-            height: root.rowH
-            SectionLabel { cfg: root.cfg; fs: root.fs - 3; anchors.bottom: parent.bottom; anchors.bottomMargin: 2; text: "Top processes" }
-        }
-        Repeater {
-            model: root.cfg.showTop ? 3 : 0
-            delegate: Item {
-                id: pr
-                required property int index
-                readonly property var p: root.rates.top.length > pr.index ? root.rates.top[pr.index] : null
-                width: listCol.width
+            ReadingRow {
+                visible: root.showGpu
+                label: "GPU"
+                value: !root.s || !root.s.gpu ? "" : root.s.gpu.state === "asleep" ? "asleep" : root.pct(root.s.gpu.usage)
+                extra: root.s && root.s.gpu ? root.deg(root.s.gpu.temp) : ""
+                Spark { values: root.gpuHist }
+            }
+            ReadingRow {
+                visible: root.cfg.showMem
+                label: "RAM"
+                value: root.s && root.s.mem ? root.bytes(root.s.mem.total - root.s.mem.avail) + " / " + root.bytes(root.s.mem.total) : "–"
+                Bar { anchors.verticalCenter: parent.verticalCenter; part: root.s && root.s.mem ? 1 - root.s.mem.avail / root.s.mem.total : 0 }
+            }
+            Repeater {
+                model: root.disks
+                delegate: ReadingRow {
+                    id: dr
+                    required property var modelData
+                    label: !dr.modelData ? "Disk" : dr.modelData.mount === "/" ? "Disk /" : dr.modelData.mount
+                    value: !dr.modelData ? "–" : root.bytes(dr.modelData.used) + " / " + root.bytes(dr.modelData.size)
+                    Bar { anchors.verticalCenter: parent.verticalCenter; part: dr.modelData ? dr.modelData.used / dr.modelData.size : 0 }
+                }
+            }
+            ReadingRow {
+                visible: root.showNet
+                label: "Network"
+                value: root.rates.down === null ? "–" : "↓ " + root.bytes(root.rates.down) + "/s"
+                extra: root.rates.up === null ? "" : "↑ " + root.bytes(root.rates.up) + "/s"
+                Spark { values: root.downHist; second: root.upHist; peak: 0 }
+            }
+            ReadingRow {
+                id: bat
+                visible: root.showBattery
+                readonly property var b: root.s ? root.s.battery : null
+                label: "Battery"
+                value: !bat.b ? "" : root.pct(bat.b.charge) + (bat.b.watts > 0 ? " · " + bat.b.watts + " W" : "")
+                extra: !bat.b ? "" : bat.b.minutesLeft !== null ? root.mins(bat.b.minutesLeft) + (bat.b.status === "Charging" ? " to full" : " left") : bat.b.status.toLowerCase()
+                Bar { anchors.verticalCenter: parent.verticalCenter; part: bat.b && bat.b.charge !== null ? bat.b.charge / 100 : 0 }
+            }
+            Item {
+                visible: root.cfg.showTop
+                width: flick.width
                 height: root.rowH
-                Label { anchors.left: parent.left; anchors.right: cpuText.left; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; text: pr.p ? pr.p.name : (pr.index === 0 ? "–" : ""); color: Theme.bright }
-                Value { id: cpuText; anchors.right: memText.left; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; text: pr.p ? root.share(pr.p.cpu) : "" }
-                Value { id: memText; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; width: root.fs * 5; text: pr.p ? root.bytes(pr.p.rss) : ""; color: Theme.dim }
+                SectionLabel { cfg: root.cfg; fs: root.fs - 3; anchors.bottom: parent.bottom; anchors.bottomMargin: 2; text: "Top processes" }
+            }
+            Repeater {
+                model: root.cfg.showTop ? 3 : 0
+                delegate: Item {
+                    id: pr
+                    required property int index
+                    readonly property var p: root.rates.top.length > pr.index ? root.rates.top[pr.index] : null
+                    width: listCol.width
+                    height: root.rowH
+                    Label { anchors.left: parent.left; anchors.right: cpuText.left; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; text: pr.p ? pr.p.name : (pr.index === 0 ? "–" : ""); color: Theme.bright }
+                    Value { id: cpuText; anchors.right: memText.left; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; text: pr.p ? root.share(pr.p.cpu) : "" }
+                    Value { id: memText; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; width: root.fs * 5; text: pr.p ? root.bytes(pr.p.rss) : ""; color: Theme.dim }
+                }
             }
         }
     }

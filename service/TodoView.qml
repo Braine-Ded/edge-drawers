@@ -97,11 +97,13 @@ Item {
     }
     Timer { interval: 60000; repeat: true; running: root.live && root.cfg.showDates; onTriggered: root.tick++ }
 
-    implicitHeight: header.height + 8 + (notice.visible ? notice.height + 8 : 0) + field.height + 8
-        + Math.max(1, Math.min(root.ordered.length, root.cfg.maxRows)) * root.rowH
-        + 6 + footer.height
+    implicitHeight: root.around + root.noticeH + Math.max(1, Math.min(root.ordered.length, root.cfg.maxRows)) * root.rowH
+    readonly property real noticeH: notice.visible ? notice.height + 8 : 0
     readonly property real restHeight: root.implicitHeight
-    readonly property real maxHeight: header.height + 8 + field.height + 8 + root.cfg.maxRows * root.rowH + 6 + footer.height
+    // all but the notice and the tasks
+    readonly property real around: header.height + 8 + field.height + 8 + 6 + footer.height
+    readonly property real maxHeight: root.around + root.cfg.maxRows * root.rowH
+    readonly property real minHeight: root.around + 2 * root.rowH
 
     Column {
         anchors.fill: parent
@@ -143,7 +145,8 @@ Item {
         ListView {
             id: listView
             width: parent.width
-            height: Math.max(1, Math.min(root.ordered.length, root.cfg.maxRows)) * root.rowH
+            height: root.cfg.height > 0 ? Math.max(root.rowH, root.height - root.around - root.noticeH)
+                : Math.max(1, Math.min(root.ordered.length, root.cfg.maxRows)) * root.rowH
             clip: true
             model: root.ordered
             boundsBehavior: Flickable.StopAtBounds

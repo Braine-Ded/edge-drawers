@@ -46,7 +46,7 @@ Item {
         svc: svc
         drawerId: "calendar"
         label: "CALENDAR"
-        face: Component { DateFace { now: clock.date; timeFormat: calendarCtl.cfg.timeFormat } }
+        face: Component { DateFace { now: clock.date; timeFormat: calendarCtl.cfg.timeFormat; stacked: calendarCtl.cfg.stripLines === "stacked" } }
         body: Component { CalendarBody { ctl: calendarCtl; events: calendarEvents; now: clock.date } }
     }
     DrawerCtl {
@@ -61,7 +61,7 @@ Item {
     // ── settings ──
     // what every drawer has of its own
     readonly property var look: ({
-        gap: 8, width: 360, opacity: 96, fontSize: 13,
+        gap: 8, width: 360, height: 0, opacity: 96, fontSize: 13,
         hoverThickness: 6, hoverLength: "drawer", stripMatch: true, stripLength: 120
     })
     readonly property var defaults: ({
@@ -82,8 +82,8 @@ Item {
                 width: 340,
                 showCpu: true, showGpu: true, showMem: true, showDisks: true, showNet: true, showBattery: true, showTop: true
             }),
-            calendar: Object.assign({}, svc.look, { weekStart: "auto", timeFormat: "HH:mm", maxRows: 3 }),
-            notes: Object.assign({}, svc.look, { width: 420, noteHeight: 440, folder: "", vim: false, vimEscape: "" })
+            calendar: Object.assign({}, svc.look, { weekStart: "auto", timeFormat: "HH:mm", stripLines: "one", maxRows: 3 }),
+            notes: Object.assign({}, svc.look, { width: 420, folder: "", vim: false, vimEscape: "" })
         }
     })
     readonly property var stored: (svc.pluginApi && svc.pluginApi.pluginSettings) ? svc.pluginApi.pluginSettings : ({})

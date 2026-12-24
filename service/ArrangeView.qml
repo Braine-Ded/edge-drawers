@@ -48,6 +48,20 @@ PanelWindow {
     }
     function stretches(edge, k) { return Layout.stretching(view.layout[edge]).indexOf(k) >= 0; }
 
+    // ── strips ──
+    // a drawer's strip within its segment, or null without one to show
+    function stripOf(d, edge) {
+        const seg = edge === "" ? null : view.segs[edge][d.drawerId];
+        if (!seg || !d.cfg.strip) return null;
+        const s = Layout.span(seg, d.anchor, Layout.stripLength(d.cfg, d.stripLeast, seg.len));
+        return { pos: s.pos - seg.pos, len: s.len, seg: seg.len };
+    }
+    // its length now, and changing it
+    function growStrip(id, by) {
+        const d = view.svc.drawer(id), s = view.stripOf(d, Layout.edgeOf(view.layout, id));
+        if (s) d.sizeStrip(s.len + by, s.seg);
+    }
+
     // where the selected drawer is held, if that is not its edge's anchor
     function heldNote(s) {
         const e = view.layout[s.edge], end = Layout.holdsTo(e, s.id);
@@ -191,6 +205,8 @@ PanelWindow {
         else if (along && s.kind === "separator") view.apply(Layout.resize(view.layout, s.edge, s.k, sign * px, view.fit));
         else if ((k === Qt.Key_Plus || k === Qt.Key_Equal || k === Qt.Key_Minus) && s.kind === "separator")
             view.apply(Layout.resize(view.layout, s.edge, s.k, (k === Qt.Key_Minus ? -1 : 1) * px, view.fit));
+        else if ((k === Qt.Key_Plus || k === Qt.Key_Equal || k === Qt.Key_Minus) && s.kind === "drawer")
+            view.growStrip(s.id, (k === Qt.Key_Minus ? -1 : 1) * px);
         else if (k === Qt.Key_A && s.edge !== "") {
             const a = Layout.ANCHORS;
             view.apply(Layout.setAnchor(view.layout, s.edge, a[(a.indexOf(view.layout[s.edge].anchor) + 1) % a.length], view.fit));
@@ -286,14 +302,16 @@ PanelWindow {
                     const s = view.selected;
                     if (!s) return "";
                     if (s.kind === "separator") return "Separator on the " + s.edge + " edge" + (view.stretches(s.edge, s.k) ? ": fills what is left (anchor " + view.layout[s.edge].anchor + ")" : "");
-                    return view.svc.drawer(s.id).label + (s.edge ? " on the " + s.edge + " edge, anchor " + view.layout[s.edge].anchor + view.heldNote(s) : ": off");
+                    const d = view.svc.drawer(s.id), strip = view.stripOf(d, s.edge);
+                    return d.label + (s.edge ? " on the " + s.edge + " edge, anchor " + view.layout[s.edge].anchor + view.heldNote(s) : ": off")
+                        + (strip ? "; strip " + (d.cfg.stripMatch ? "as long as the drawer" : Math.round(strip.len) + " px") : "");
                 }
             }
             Item { width: 1; height: 4 }
             Label { width: parent.width; wrapMode: Text.WordWrap; text: "Tab  next      Arrows along the edge  move a drawer or resize a separator (Ctrl: 1 px)" }
             Label { width: parent.width; wrapMode: Text.WordWrap; text: "Shift+Arrow  swap with a neighbour      Alt+Arrow  send to that edge" }
-            Label { width: parent.width; wrapMode: Text.WordWrap; text: "A  anchor: start, center, end      X or Delete  turn off      Enter or Esc  done" }
-            Label { width: parent.width; wrapMode: Text.WordWrap; color: Theme.dim; text: "Mouse: drag a drawer along its edge, or pull it off and drop it anywhere: it goes to the closest edge, or off if dropped here. Esc puts it back. Drag a separator to resize it." }
+            Label { width: parent.width; wrapMode: Text.WordWrap; text: "A  anchor: start, center, end      X or Delete  turn off      + / -  the strip's length      Enter or Esc  done" }
+            Label { width: parent.width; wrapMode: Text.WordWrap; color: Theme.dim; text: "Mouse: drag a drawer along its edge, or pull it off and drop it anywhere: it goes to the closest edge, or off if dropped here. Esc puts it back. Drag a separator, or the end of a strip, to resize it." }
         }
         Item { id: tray; anchors.bottom: parent.bottom; width: parent.width; height: view.offIds.length > 0 ? 64 : 0 }
     }
@@ -370,11 +388,24 @@ PanelWindow {
                 }
             }
             radius: 6
-            color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, view.selected.key === block.key ? 0.9 : 0.55)
+            // the strip is the brighter part; in the hand it is one piece
+            readonly property var strip: view.moving ? null : view.stripOf(block.modelData, block.edge)
+            readonly property bool whole: block.strip === null || block.strip.len >= block.strip.seg - 0.5
+            readonly property color tint: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, view.selected.key === block.key ? 0.9 : 0.55)
+            color: block.whole ? block.tint : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.2)
             border.width: view.selected.key === block.key ? 2 : 0
             border.color: Theme.bright
+            Rectangle {
+                id: stripBox
+                objectName: "strip"
+                readonly property var r: block.whole ? { x: 0, y: 0, w: block.width, h: block.height }
+                    : Layout.box(block.edge, block.strip.pos, block.strip.len, 0, Drag.DEPTH, block.width, block.height)
+                x: stripBox.r.x; y: stripBox.r.y; width: stripBox.r.w; height: stripBox.r.h
+                radius: 6
+                color: block.whole ? "transparent" : block.tint
+            }
             Label {
-                anchors.centerIn: parent
+                anchors.centerIn: stripBox
                 readonly property string side: block.dragged ? view.drag.shape : block.edge
                 rotation: side !== "" && Layout.vertical(side) ? -90 : 0
                 Behavior on rotation { enabled: view.moving; Turn {} }
@@ -418,6 +449,40 @@ PanelWindow {
                     if (dragging) view.cancelDrag();
                     button = Qt.NoButton;
                     dragging = false;
+                }
+            }
+            // the ends of the strip that are free: all but the one at the anchor
+            Repeater {
+                model: 2
+                delegate: MouseArea {
+                    id: end
+                    required property int index
+                    readonly property int side: end.index === 0 ? -1 : 1
+                    objectName: end.index === 0 ? "strip-start" : "strip-end"
+                    visible: block.strip !== null && block.modelData.anchor !== (end.index === 0 ? "start" : "end")
+                    readonly property bool upright: Layout.vertical(block.edge)
+                    readonly property var r: Layout.box(block.edge, end.side < 0 ? 0 : (end.upright ? stripBox.height : stripBox.width) - 12, 12, 0, Drag.DEPTH, stripBox.width, stripBox.height)
+                    x: stripBox.x + end.r.x; y: stripBox.y + end.r.y; width: end.r.w; height: end.r.h
+                    preventStealing: true
+                    cursorShape: end.upright ? Qt.SizeVerCursor : Qt.SizeHorCursor
+                    property var from: null     // where it was taken, and the strip then
+                    function along(mouse) { const p = end.mapToItem(null, mouse.x, mouse.y); return end.upright ? p.y : p.x; }
+                    onPressed: mouse => { view.selKey = block.key; end.from = { at: end.along(mouse), len: block.strip.len }; }
+                    onPositionChanged: mouse => {
+                        if (!end.from) return;
+                        // centred, it grows on both sides
+                        const by = (end.along(mouse) - end.from.at) * end.side * (block.modelData.anchor === "center" ? 2 : 1);
+                        block.modelData.sizeStrip(end.from.len + by, block.strip.seg);
+                    }
+                    onReleased: end.from = null
+                    onCanceled: end.from = null
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: end.upright ? 20 : 3
+                        height: end.upright ? 3 : 20
+                        radius: 1.5
+                        color: Theme.cardTop
+                    }
                 }
             }
         }

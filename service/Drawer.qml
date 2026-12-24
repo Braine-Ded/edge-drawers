@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Wayland
 import Ryoku.PluginKit.Singletons
 import "layout.js" as Layout
+import "look.js" as Look
 
 // One drawer on one screen, on any of the four edges. Its place along the
 // edge is the segment the edge layout gives it (layout.js); it slides in from
@@ -24,7 +25,7 @@ PanelWindow {
     screen: modelData
     readonly property string screenName: win.modelData ? win.modelData.name : ""
     readonly property bool shown: win.ctl.isOpen && win.ctl.openScreen === win.screenName
-    readonly property real pad: 14
+    readonly property real pad: Look.PAD
 
     // set, not bound, so a drawer rebuilt while open appears in place
     property real reveal: 0
@@ -84,7 +85,7 @@ PanelWindow {
     readonly property real restH: body.item ? body.item.restHeight + 2 * win.pad : 120
     readonly property real maxH: body.item ? body.item.maxHeight + 2 * win.pad : 120
     // reported after the change settles: the layout reads them back
-    function report() { win.ctl.restH = win.restH; }
+    function report() { win.ctl.restH = win.restH; win.ctl.stripLeast = stripView.least; }
     onRestHChanged: Qt.callLater(win.report)
     // the panel's size across the edge, and the window's
     readonly property real depth: win.vertical ? win.cfg.width : win.liveH
@@ -110,7 +111,7 @@ PanelWindow {
     readonly property bool clickOnly: win.strip && win.cfg.stripClick
     // "as long as the drawer": its segment, so strip and drawer line up
     readonly property var stripSpan: Layout.span(win.seg, win.ctl.anchor,
-        win.cfg.stripMatch ? win.seg.len : Math.max(stripView.least, win.cfg.stripLength))
+        Layout.stripLength(win.cfg, stripView.least, win.seg.len))
     // without a strip, the hot zone is the drawer's segment, or the whole
     // edge when the drawer has the edge to itself and asks for it
     readonly property bool wholeEdge: win.ctl.count === 1 && win.cfg.hoverLength === "edge"
@@ -180,6 +181,7 @@ PanelWindow {
         }
         Strip {
             id: stripView
+            onLeastChanged: Qt.callLater(win.report)
             // past the rim, on the screen side of it
             readonly property var r: Layout.box(win.edge, 0, win.zone.len, win.rim, stripView.depth, trigger.width, trigger.height)
             x: stripView.r.x; y: stripView.r.y; width: stripView.r.w; height: stripView.r.h

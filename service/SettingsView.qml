@@ -11,7 +11,8 @@ import "look.js" as Look
 // A page is a list of rows, the ones every drawer has and then its `own`:
 //   { heading }
 //   { key, label, type, ... }   changes the drawer's setting `key`
-//     step     from, to, step, suffix
+//     step     from, to, step, suffix; auto: where to start from when the
+//              setting is 0, which means automatic and is one step below `from`
 //     choice   options: [[value, label], ...]
 //     toggle
 //     text     placeholder; check(text) says what is wrong with it, or ""
@@ -23,6 +24,8 @@ FocusScope {
 
     required property var ctl
     property var own: []
+    property real minHeight: 0       // of the drawer, and what it is by itself
+    property real autoHeight: 0
     readonly property var cfg: root.ctl.cfg
     readonly property real fs: root.cfg.fontSize
     readonly property bool round: Look.of(root.cfg.stripStyle).radius > 0
@@ -35,6 +38,7 @@ FocusScope {
         { heading: "Look" },
         { type: "step", key: "gap", label: "Gap from screen edge", from: 0, to: 48, step: 2, suffix: " px" },
         { type: "step", key: "width", label: "Width", from: 260, to: 720, step: 20, suffix: " px" },
+        { type: "step", key: "height", label: "Height", from: Math.ceil(root.minHeight / 20) * 20, to: 1200, step: 20, suffix: " px", auto: Math.round(root.autoHeight / 20) * 20 },
         { type: "step", key: "opacity", label: "Opacity", from: 40, to: 100, step: 5, suffix: "%" },
         { type: "step", key: "fontSize", label: "Text size", from: 10, to: 20, step: 1, suffix: " px" },
 
@@ -97,7 +101,12 @@ FocusScope {
         required property var row
         readonly property real value: root.valueOf(st.row)
         readonly property bool kbd: true
-        function nudge(d) { root.ctl.set(st.row.key, Math.max(st.row.from, Math.min(st.row.to, st.value + d * st.row.step))); }
+        readonly property bool isAuto: st.row.auto !== undefined && st.value === 0
+        function nudge(d) {
+            const next = (st.isAuto ? st.row.auto : st.value) + d * st.row.step;
+            const back = st.row.auto !== undefined && !st.isAuto && next < st.row.from;
+            root.ctl.set(st.row.key, back ? 0 : Math.max(st.row.from, Math.min(st.row.to, next)));
+        }
         function activate() { st.nudge(1); }
         width: parent ? parent.width : 0
         height: root.fs * 2.4
@@ -118,7 +127,7 @@ FocusScope {
                     width: cell.index === 1 ? root.fs * 5 : root.fs * 2
                     height: root.fs * 1.9
                     Plate { visible: cell.index !== 1; anchors.fill: parent; style: root.cfg.stripStyle; part: "chip"; hovered: cma.containsMouse }
-                    RowLabel { visible: cell.index === 1; anchors.centerIn: parent; text: st.value + (st.row.suffix || "") }
+                    RowLabel { visible: cell.index === 1; anchors.centerIn: parent; text: st.isAuto ? "Auto" : st.value + (st.row.suffix || "") }
                     Text {
                         visible: cell.index !== 1
                         anchors.centerIn: parent

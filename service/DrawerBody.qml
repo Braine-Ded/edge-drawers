@@ -1,12 +1,14 @@
 import QtQuick
+import "look.js" as Look
 
 // What every drawer's content is made of: its own page, its settings and its
 // keys. This moves between them, and passes on what the drawer's window
 // (Drawer.qml) and the centred quick view need to know.
 //
 // `view` is the drawer's own page: an Item with `busy` (don't close on leave),
-// `focusInput()`, `implicitHeight` (now), `restHeight` (what the layout uses)
-// and `maxHeight`. `settings` and `help` are data; see SettingsView.qml and
+// `focusInput()`, and its heights without a set one: `implicitHeight` (now),
+// `restHeight` (what the layout uses) and `maxHeight`. With one it fills what it
+// is given, down to `minHeight`. `settings` and `help` are data; see SettingsView.qml and
 // HelpView.qml.
 FocusScope {
     id: body
@@ -21,9 +23,12 @@ FocusScope {
     // settings and help are as tall as the page they replace, but at least as
     // tall as a todo list of five, and scroll inside that
     readonly property real pageHeight: Math.round(body.ctl.cfg.fontSize * 19) + 22
-    implicitHeight: body.ctl.page === "main" ? body.view.implicitHeight : Math.max(body.view.implicitHeight, body.pageHeight)
-    readonly property real restHeight: body.view.restHeight
-    readonly property real maxHeight: Math.max(body.view.maxHeight, body.pageHeight)
+    // the height the user set, or 0 to go by the content
+    readonly property real setHeight: body.ctl.cfg.height > 0 ? Math.max(body.view.minHeight, body.ctl.cfg.height - 2 * Look.PAD) : 0
+    readonly property real mainHeight: body.setHeight || body.view.implicitHeight
+    implicitHeight: body.ctl.page === "main" ? body.mainHeight : Math.max(body.mainHeight, body.pageHeight)
+    readonly property real restHeight: body.setHeight || body.view.restHeight
+    readonly property real maxHeight: Math.max(body.setHeight || body.view.maxHeight, body.pageHeight)
 
     function focusInput() {
         if (body.ctl.page === "settings") settingsView.forceActiveFocus();
@@ -58,6 +63,8 @@ FocusScope {
         visible: body.ctl.page === "settings"
         ctl: body.ctl
         own: body.settings
+        minHeight: body.view.minHeight + 2 * Look.PAD
+        autoHeight: body.view.restHeight + 2 * Look.PAD
     }
     HelpView {
         id: helpView

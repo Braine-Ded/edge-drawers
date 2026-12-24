@@ -2,8 +2,8 @@ import QtQuick
 import Ryoku.PluginKit.Singletons
 import "look.js" as Look
 
-// The calendar strip's face (Strip.qml): the date and the time, on one line
-// along the top or bottom, stacked upright on a side edge.
+// The calendar strip's face (Strip.qml): the date and the time on one line,
+// turned along a side edge as the names are, or there `stacked` upright.
 Item {
     id: root
 
@@ -13,9 +13,12 @@ Item {
     property color ink: Theme.accent
     property bool outlined: false
     property bool vertical: false
+    property bool stacked: false
+    readonly property bool upright: root.vertical && root.stacked
+    readonly property bool turned: root.vertical && !root.stacked
 
-    implicitWidth: root.vertical ? stack.implicitWidth : line.implicitWidth
-    implicitHeight: root.vertical ? stack.implicitHeight : line.implicitHeight
+    implicitWidth: root.upright ? stack.implicitWidth : root.turned ? line.implicitHeight : line.implicitWidth
+    implicitHeight: root.upright ? stack.implicitHeight : root.turned ? line.implicitWidth : line.implicitHeight
 
     component Part: Text {
         color: root.ink
@@ -31,14 +34,16 @@ Item {
 
     Row {
         id: line
-        visible: !root.vertical
+        visible: !root.upright
+        anchors.centerIn: parent
+        rotation: root.turned ? -90 : 0
         spacing: 9
         Part { text: Qt.formatDate(root.now, "ddd d MMM"); font.weight: Font.Medium }
         Part { objectName: "time"; text: Qt.formatTime(root.now, root.timeFormat) }
     }
     Column {
         id: stack
-        visible: root.vertical
+        visible: root.upright
         // hours over minutes; am or pm, if the format has it, below them
         Repeater {
             model: Qt.formatTime(root.now, root.timeFormat).split(/[: ]/)

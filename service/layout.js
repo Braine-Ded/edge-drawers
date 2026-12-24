@@ -312,6 +312,18 @@ function span(seg, anchor, len) {
     return { pos: seg.pos + (seg.len - l) * anchorShare(anchor), len: l };
 }
 
+// how long a drawer's strip is, on a segment `len` long; `least` is the shortest
+// that still shows what is on it
+var STRIP_MIN = 40;
+function stripLength(cfg, least, len) {
+    return cfg.stripMatch ? len : Math.min(len, Math.max(least, cfg.stripLength));
+}
+// the settings that make it `px` long: as long as the drawer once it reaches that
+function stripSettings(px, least, len) {
+    const n = Math.round(Math.max(STRIP_MIN, least, px));
+    return n >= len ? { stripMatch: true } : { stripMatch: false, stripLength: n };
+}
+
 // the point `along` the edge and `off` px in from it, in a w-by-h window
 function point(edge, along, off, w, h) {
     if (edge === "left") return { x: off, y: along };

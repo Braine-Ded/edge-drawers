@@ -10,7 +10,7 @@ Item {
     id: stage
     width: 360; height: 600
 
-    FakeCtl { id: ctl; own: ({ weekStart: "monday", timeFormat: "HH:mm", maxRows: 3 }) }
+    FakeCtl { id: ctl; own: ({ weekStart: "monday", timeFormat: "HH:mm", stripLines: "one", maxRows: 3 }) }
     EventStore { id: list; dir: "/s" }
     CalendarBody {
         id: body
